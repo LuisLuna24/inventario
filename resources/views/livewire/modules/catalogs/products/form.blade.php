@@ -70,19 +70,21 @@
                                 ${{ number_format((float) $cost, 2) }}</dd>
                         </div>
                         <div class="flex items-center justify-between gap-4">
-                            <dt class="text-gray-600 dark:text-gray-400">Costo con IVA</dt>
+                            <dt class="text-gray-600 dark:text-gray-400">{{ $applyIva ? 'Costo con IVA' : 'Costo registrado' }}</dt>
                             <dd class="font-medium tabular-nums text-gray-950 dark:text-white">
-                                ${{ number_format((float) $costIva, 4) }}</dd>
+                                ${{ number_format((float) $costIva, 2) }}</dd>
                         </div>
                         <div
                             class="flex items-center justify-between gap-4 border-t border-gray-200 pt-3 dark:border-gray-700">
                             <dt class="font-medium text-gray-700 dark:text-gray-300">Precio final</dt>
-                            <dd class="text-xl font-bold tabular-nums text-primary-600 dark:text-primary-400">
-                                ${{ number_format((float) $price, 2) }}</dd>
+                            <dd class="w-32">
+                                <x-w-number wire:model.blur="price" min="0" step="0.01" required
+                                    aria-label="Precio final" />
+                            </dd>
                         </div>
                     </dl>
                     <p class="mt-4 text-xs leading-5 text-gray-500 dark:text-gray-400">
-                        Precio = costo con IVA ÷ (1 − margen). El precio guardado ya incluye IVA cuando corresponde.
+                        Precio = {{ $applyIva ? 'costo con IVA' : 'costo registrado' }} ÷ (1 - margen). El precio guardado ya incluye IVA cuando corresponde.
                     </p>
                 </aside>
             </div>

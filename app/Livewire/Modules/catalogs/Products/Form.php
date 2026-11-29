@@ -68,10 +68,12 @@ class Form extends Component
         $this->sku = $product->sku ?? '';
         $this->barcode = $product->barcode ?? '';
         $this->price = (string) $product->price;
-        $this->cost = (string) $product->cost;
-        $this->costIva = (string) ($product->cost_iva ?? $product->cost);
+        $this->cost = number_format((float) $product->cost, 2, '.', '');
+        $this->costIva = number_format((float) ($product->cost_iva ?? $product->cost), 2, '.', '');
         $this->applyIva = $product->apply_iva;
-        $this->costPackage = (string) ($product->cost_package ?? '');
+        $this->costPackage = $product->cost_package === null
+            ? ''
+            : number_format((float) $product->cost_package, 2, '.', '');
         $this->unitsPackage = (string) ($product->units_package ?? '');
         $this->minStock = (string) $product->min_stock;
         $this->porcent = $product->porcent;
@@ -122,8 +124,9 @@ class Form extends Component
 
     public function submit(): void
     {
-        $this->recalculateUnitCost();
-        $this->recalculateCommercialValues();
+        // Actualiza el costo unitario desde el paquete, pero conserva el precio
+        // que el usuario pudo haber editado manualmente.
+        $this->recalculateUnitCost(false);
 
         $validated = $this->validate([
             'categoryId' => ['required', 'integer', 'exists:categories,id'],
@@ -200,10 +203,12 @@ class Form extends Component
         return view('livewire.modules.catalogs.products.form');
     }
 
-    private function recalculateUnitCost(): void
+    private function recalculateUnitCost(bool $recalculatePrice = true): void
     {
         if (! is_numeric($this->costPackage) || ! is_numeric($this->unitsPackage)) {
-            $this->recalculateCommercialValues();
+            if ($recalculatePrice) {
+                $this->recalculateCommercialValues();
+            }
 
             return;
         }
@@ -211,13 +216,18 @@ class Form extends Component
         $units = (float) $this->unitsPackage;
 
         if ($units <= 0) {
-            $this->recalculateCommercialValues();
+            if ($recalculatePrice) {
+                $this->recalculateCommercialValues();
+            }
 
             return;
         }
 
         $this->cost = number_format((float) $this->costPackage / $units, 2, '.', '');
-        $this->recalculateCommercialValues();
+
+        if ($recalculatePrice) {
+            $this->recalculateCommercialValues();
+        }
     }
 
     private function recalculateCommercialValues(): void
@@ -228,7 +238,7 @@ class Form extends Component
 
         $this->costIva = number_format($costWithIva, 2, '.', '');
         $this->price = $margin >= 0 && $margin < 100
-            ? number_format($costWithIva / (1 - ($margin / 100)), 2, '.', '')
+            ? number_format((float) $this->costIva / (1 - ($margin / 100)), 2, '.', '')
             : '0.00';
     }
 }
