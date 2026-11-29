@@ -44,9 +44,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('purchases', PurchaseController::class)->only(['index', 'create', 'edit', 'show']);
 
     // 6. QUOTES AND SALES
-    Route::resource('quotes', QuoteController::class)->only(['index', 'create', 'edit']);
+    Route::resource('quotes', QuoteController::class)->only(['index', 'create', 'edit', 'show']);
     Route::get('sales', [SaleController::class, 'index'])->name('sales.index');
     Route::get('sales/create/{quote?}', [SaleController::class, 'create'])->name('sales.create');
+    Route::get('sales/{sale}', [SaleController::class, 'show'])->name('sales.show');
     Route::post('sales/{sale}/cancel', [SaleController::class, 'cancel'])->name('sales.cancel');
 });
 

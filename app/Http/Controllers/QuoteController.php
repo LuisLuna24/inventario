@@ -11,14 +11,33 @@ class QuoteController extends Controller
     public function index(): View
     {
         $quotes = Quote::query()->with('customer:id,name')->where('warehouse_id', Auth::user()->warehouse_id)->latest('date')->paginate(20);
+
         return view('modules.quotes.index', compact('quotes'));
     }
 
-    public function create(): View { return view('modules.quotes.form'); }
+    public function create(): View
+    {
+        return view('modules.quotes.form');
+    }
+
+    public function show(Quote $quote): View
+    {
+        abort_unless((int) $quote->warehouse_id === (int) Auth::user()->warehouse_id, 404);
+
+        $quote->load([
+            'customer',
+            'warehouse',
+            'items.product',
+            'sales:id,quote_id,serie,correlative',
+        ]);
+
+        return view('modules.quotes.show', compact('quote'));
+    }
 
     public function edit(Quote $quote): View
     {
         abort_unless((int) $quote->warehouse_id === (int) Auth::user()->warehouse_id && $quote->status === Quote::STATUS_PENDING && ! $quote->isExpired(), 404);
+
         return view('modules.quotes.form', compact('quote'));
     }
 }

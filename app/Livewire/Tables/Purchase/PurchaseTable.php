@@ -20,6 +20,9 @@ final class PurchaseTable extends PowerGridComponent
     {
         return [
             'header' => PowerGrid::header()->showSearchInput()->showToggleColumns(),
+            'responsive' => PowerGrid::responsive()
+                ->fixedColumns('folio', 'total_formatted', 'status_label', 'actions')
+                ->sortOrder('supplier_name', 'purchase_order_folio', 'date_formatted'),
             'footer' => PowerGrid::footer()->showPerPage()->showRecordCount(),
         ];
     }

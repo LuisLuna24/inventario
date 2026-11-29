@@ -19,6 +19,9 @@ final class SaleTable extends PowerGridComponent
     {
         return [
             'header' => PowerGrid::header()->showSearchInput()->showToggleColumns(),
+            'responsive' => PowerGrid::responsive()
+                ->fixedColumns('folio', 'total_formatted', 'status_label', 'actions')
+                ->sortOrder('customer_name', 'date_formatted'),
             'footer' => PowerGrid::footer()->showPerPage()->showRecordCount(),
         ];
     }

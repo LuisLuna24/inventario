@@ -3,12 +3,12 @@
         <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
                 <div class="flex items-center gap-3">
-                    <h1 class="text-2xl font-bold text-gray-950 dark:text-white">Compra {{ $purchase->folio }}</h1>
-                    <span class="rounded-full px-3 py-1 text-xs font-semibold {{ $purchase->isDraft() ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800' }}">
+                    <h1 class="text-2xl font-bold tracking-tight text-slate-950 dark:text-white">Compra {{ $purchase->folio }}</h1>
+                    <span class="rounded-md px-2.5 py-1 text-xs font-semibold {{ $purchase->isDraft() ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300' }}">
                         {{ $purchase->isDraft() ? 'Borrador' : 'Recibida' }}
                     </span>
                 </div>
-                <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                <p class="mt-1 text-sm text-slate-600 dark:text-zinc-400">
                     {{ $purchase->date->format('d/m/Y') }} · {{ $purchase->supplier->name }}
                 </p>
             </div>

@@ -19,6 +19,9 @@ final class QuoteTable extends PowerGridComponent
     {
         return [
             'header' => PowerGrid::header()->showSearchInput()->showToggleColumns(),
+            'responsive' => PowerGrid::responsive()
+                ->fixedColumns('folio', 'total_formatted', 'status_label', 'actions')
+                ->sortOrder('customer_name', 'date_formatted', 'expires_formatted'),
             'footer' => PowerGrid::footer()->showPerPage()->showRecordCount(),
         ];
     }
@@ -26,7 +29,14 @@ final class QuoteTable extends PowerGridComponent
     /** @return Builder<Quote> */
     public function datasource(): Builder
     {
-        return Quote::query()->with('customer:id,name')->where('warehouse_id', auth()->user()->warehouse_id);
+        return Quote::query()
+            ->select('quotes.*')
+            ->selectRaw(
+                'CASE WHEN status = ? AND expires_at < ? THEN ? ELSE status END AS display_status',
+                [Quote::STATUS_PENDING, now(), 'expired'],
+            )
+            ->with('customer:id,name')
+            ->where('warehouse_id', auth()->user()->warehouse_id);
     }
 
     public function relationSearch(): array
@@ -43,10 +53,11 @@ final class QuoteTable extends PowerGridComponent
             ->add('date_formatted', fn (Quote $quote): string => $quote->date->format('d/m/Y'))
             ->add('expires_formatted', fn (Quote $quote): string => $quote->expires_at?->format('d/m/Y') ?? '-')
             ->add('total_formatted', fn (Quote $quote): string => '$'.number_format((float) $quote->total, 2))
-            ->add('status_label', fn (Quote $quote): string => match (true) {
-                $quote->status === Quote::STATUS_CONVERTED => 'Convertido',
-                $quote->status === Quote::STATUS_CANCELLED => 'Cancelado',
-                $quote->isExpired() => 'Vencido',
+            ->add('display_status')
+            ->add('status_label', fn (Quote $quote): string => match ($quote->display_status) {
+                Quote::STATUS_CONVERTED => 'Convertido',
+                Quote::STATUS_CANCELLED => 'Cancelado',
+                'expired' => 'Vencido',
                 default => 'Pendiente',
             });
     }
@@ -59,7 +70,7 @@ final class QuoteTable extends PowerGridComponent
             Column::make('Fecha', 'date_formatted', 'date')->sortable(),
             Column::make('Vence', 'expires_formatted', 'expires_at')->sortable(),
             Column::make('Total', 'total_formatted', 'total')->sortable(),
-            Column::make('Estado', 'status_label', 'status')->sortable(),
+            Column::make('Estado', 'status_label', 'display_status')->sortable(),
             Column::action('Acciones'),
         ];
     }
@@ -67,11 +78,18 @@ final class QuoteTable extends PowerGridComponent
     public function filters(): array
     {
         return [
-            Filter::select('status', 'status')->dataSource(collect([
+            Filter::select('display_status', 'display_status')->dataSource(collect([
                 ['id' => Quote::STATUS_PENDING, 'name' => 'Pendiente'],
+                ['id' => 'expired', 'name' => 'Vencido'],
                 ['id' => Quote::STATUS_CONVERTED, 'name' => 'Convertido'],
                 ['id' => Quote::STATUS_CANCELLED, 'name' => 'Cancelado'],
-            ]))->optionValue('id')->optionLabel('name'),
+            ]))->optionValue('id')->optionLabel('name')->builder(function (Builder $query, mixed $value): void {
+                match ($value) {
+                    'expired' => $query->where('status', Quote::STATUS_PENDING)->where('expires_at', '<', now()),
+                    Quote::STATUS_PENDING => $query->where('status', Quote::STATUS_PENDING)->where('expires_at', '>=', now()),
+                    default => $query->where('status', $value),
+                };
+            }),
             Filter::datepicker('date', 'date'),
         ];
     }

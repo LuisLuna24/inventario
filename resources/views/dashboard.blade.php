@@ -1,3 +1,3 @@
 <x-layouts::app :title="__('Dashboard')">
-    <x-w-button label="Hola" />
+    @livewire('modules.dashboard.index')
 </x-layouts::app>

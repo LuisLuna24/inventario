@@ -1,5 +1,3 @@
 <x-layouts::app :title="__('Nueva venta')">
-    <x-card>
-        @livewire('modules.sales.form', ['quote' => $quote ?? null])
-    </x-card>
+    @livewire('modules.sales.form', ['quote' => $quote ?? null])
 </x-layouts::app>
