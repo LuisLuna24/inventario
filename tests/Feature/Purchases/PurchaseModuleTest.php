@@ -1,6 +1,5 @@
 <?php
 
-use App\Exceptions\ExcessPurchaseQuantityException;
 use App\Livewire\Modules\Purchases\Form as PurchaseForm;
 use App\Models\Category;
 use App\Models\Inventory;
@@ -175,7 +174,7 @@ test('confirming a purchase twice does not duplicate stock or movements', functi
         ->and(StockBalance::where('warehouse_id', $warehouse->id)->where('product_id', $product->id)->value('physical_quantity'))->toBe('3.000');
 });
 
-test('an order excess requires explicit confirmation and then marks the order purchased', function () {
+test('a legacy order does not control receiving a purchase', function () {
     [$purchase, $supplier, $warehouse] = draftPurchase();
     $product = purchaseProduct();
     $order = PurchaseOrder::create([
@@ -207,13 +206,9 @@ test('an order excess requires explicit confirmation and then marks the order pu
     $user = User::factory()->create();
     $service = app(ReceivePurchase::class);
 
-    expect(fn () => $service->handle($purchase, $user))->toThrow(ExcessPurchaseQuantityException::class);
-    expect(Inventory::count())->toBe(0)
-        ->and($purchase->refresh()->status)->toBe(Purchase::STATUS_DRAFT);
+    $service->handle($purchase, $user);
 
-    $service->handle($purchase, $user, true);
-
-    expect($order->refresh()->status)->toBe(PurchaseOrder::STATUS_PURCHASED)
+    expect($order->refresh()->status)->toBe('pending')
         ->and(StockBalance::where('warehouse_id', $warehouse->id)->where('product_id', $product->id)->value('physical_quantity'))->toBe('6.000');
 });
 

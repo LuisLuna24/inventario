@@ -3,6 +3,7 @@
 namespace App\Services\Sales;
 
 use App\Models\CashMovement;
+use App\Models\CashSession;
 use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\Sale;
@@ -19,6 +20,13 @@ class CancelSale
             $sale = Sale::query()->lockForUpdate()->with(['items', 'payments.cashMovement'])->findOrFail($sale->id);
             if ($sale->status !== Sale::STATUS_COMPLETED) throw new DomainException('Solo se pueden cancelar ventas completadas.');
             if ($sale->returns()->exists()) throw new DomainException('No se puede cancelar una venta que ya tiene devoluciones registradas.');
+            $cashSessionIds = $sale->payments->pluck('cashMovement.cash_session_id')->filter()->unique();
+            foreach ($cashSessionIds as $sessionId) {
+                $session = CashSession::query()->lockForUpdate()->findOrFail($sessionId);
+                if ($session->status !== 'open') {
+                    throw new DomainException('El turno del cobro en efectivo ya cerró. Registra el reembolso en un flujo posterior.');
+                }
+            }
 
             foreach ($sale->items as $item) {
                 $balance = StockBalance::query()->where('warehouse_id', $sale->warehouse_id)->where('product_id', $item->product_id)->lockForUpdate()->firstOrFail();
@@ -38,7 +46,7 @@ class CancelSale
             foreach ($sale->payments as $payment) {
                 $original = $payment->cashMovement;
                 if ($original === null || CashMovement::query()->where('reversal_of_id', $original->id)->exists()) continue;
-                CashMovement::create(['cash_session_id' => $original->cash_session_id, 'reversal_of_id' => $original->id, 'direction' => 'out', 'movement_type' => 'sale_cancellation', 'amount' => $payment->amount, 'created_by' => $user->id, 'occurred_at' => now(), 'description' => 'Reverso de cobro '.$sale->folio]);
+                CashMovement::create(['cash_session_id' => $original->cash_session_id, 'reversal_of_id' => $original->id, 'direction' => 'out', 'movement_type' => 'sale_cancellation', 'amount' => $payment->amount, 'approval_status' => 'approved', 'created_by' => $user->id, 'occurred_at' => now(), 'description' => 'Reverso de cobro '.$sale->folio]);
             }
             $sale->update(['status' => Sale::STATUS_CANCELLED]);
         }, 3);

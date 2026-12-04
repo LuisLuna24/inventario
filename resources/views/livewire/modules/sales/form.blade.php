@@ -4,7 +4,7 @@
             <div class="flex flex-wrap items-center gap-2.5">
                 <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-2xl">Nueva venta</h1>
                 <span class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold {{ $hasOpenSession ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300' }}">
-                    {{ $hasOpenSession ? 'Caja abierta' : 'Caja requerida' }}
+                    {{ $hasOpenSession ? 'Caja abierta' : 'Sin caja abierta' }}
                 </span>
             </div>
             <p class="mt-0.5 text-sm text-slate-600 dark:text-zinc-400">{{ now()->format('d/m/Y H:i') }} · El precio del catálogo ya incluye el IVA indicado.</p>
@@ -17,13 +17,25 @@
             <svg class="mt-0.5 h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" /></svg>
             <div class="flex-1">
                 <p class="font-semibold">No hay una sesión de caja abierta</p>
-                <p class="mt-0.5 text-sm">Abre una sesión para el almacén de tu usuario antes de registrar la venta.</p>
+                <p class="mt-0.5 text-sm">Puedes registrar pagos con tarjeta o transferencia. Abre una caja si recibirás efectivo.</p>
                 <a href="{{ route('cash-registers.index') }}" wire:navigate class="mt-2 inline-flex min-h-10 items-center rounded-lg border border-amber-400 px-3 py-2 text-sm font-semibold text-amber-950 transition-colors hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-950/70">
                     Ir a cajas
                 </a>
             </div>
         </div>
     @endunless
+
+    @if($cashSessions->isNotEmpty())
+        <label class="block text-sm font-medium">Turno para pagos en efectivo
+            <select wire:model="cashSessionId" class="mt-1 w-full rounded border p-2 sm:max-w-sm">
+                <option value="">Selecciona un turno</option>
+                @foreach($cashSessions as $session)
+                    <option value="{{ $session->id }}">{{ $session->cashRegister?->name }} · Turno #{{ $session->id }}</option>
+                @endforeach
+            </select>
+        </label>
+        @error('cashSessionId') <p role="alert" class="text-sm text-rose-600">{{ $message }}</p> @enderror
+    @endif
 
     <form wire:submit="submit">
         <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
@@ -188,9 +200,35 @@
                         <div class="mt-4 space-y-3 border-t border-slate-200 pt-4 dark:border-zinc-700">
                             <div class="flex items-center justify-between gap-3"><div><h3 class="text-sm font-semibold text-slate-900 dark:text-zinc-100">Pago completo</h3><p class="text-xs text-slate-600 dark:text-zinc-400">El total debe coincidir con la venta.</p></div>@if (count($payments) < 2)<button type="button" wire:click="addPaymentMethod" class="min-h-10 cursor-pointer rounded-md px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:text-emerald-400 dark:hover:bg-emerald-950/40">Dividir pago</button>@endif</div>
                             @foreach ($payments as $index => $payment)
+                                @php
+                                    $isCashPayment = in_array((int) ($payment['payment_method_id'] ?? 0), $cashMethodIds, true);
+                                    $cashState = $this->cashStateForPayment($index);
+                                @endphp
                                 <div wire:key="sale-payment-{{ $index }}" class="rounded-lg border border-slate-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
                                     <div class="flex items-start justify-between gap-2"><label for="sale-payment-method-{{ $index }}" class="flex-1 text-xs font-medium text-slate-600 dark:text-zinc-300">Método de pago<select id="sale-payment-method-{{ $index }}" wire:model.live="payments.{{ $index }}.payment_method_id" class="mt-1 w-full cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-800 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"><option value="">Selecciona un método</option>@foreach ($methods as $method)<option value="{{ $method->id }}">{{ $method->name }}</option>@endforeach</select></label>@if (count($payments) > 1)<button type="button" wire:click="removePaymentMethod({{ $index }})" aria-label="Quitar método de pago {{ $index + 1 }}" class="mt-5 inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded text-rose-600 transition-colors hover:bg-rose-100 hover:text-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600 dark:text-rose-400 dark:hover:bg-rose-950/50 dark:hover:text-rose-300"><svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>@endif</div>
                                     <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2"><label for="sale-payment-amount-{{ $index }}" class="text-xs font-medium text-slate-600 dark:text-zinc-300">Importe<input id="sale-payment-amount-{{ $index }}" type="number" min="0.01" step="0.01" wire:model.live="payments.{{ $index }}.amount" @readonly($index === 1) class="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-right text-sm tabular-nums text-slate-900 read-only:bg-slate-100 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:read-only:bg-zinc-800/70" /></label><label for="sale-payment-reference-{{ $index }}" class="text-xs font-medium text-slate-600 dark:text-zinc-300">Referencia<input id="sale-payment-reference-{{ $index }}" wire:model="payments.{{ $index }}.reference" placeholder="Opcional" class="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder-zinc-500" /></label></div>
+                                    @if ($isCashPayment)
+                                        <div class="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
+                                            <label for="sale-cash-received-{{ $index }}" class="block text-xs font-semibold text-emerald-950 dark:text-emerald-200">
+                                                Efectivo recibido
+                                                <span class="relative mt-1 block">
+                                                    <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm text-slate-500 dark:text-zinc-400" aria-hidden="true">$</span>
+                                                    <input id="sale-cash-received-{{ $index }}" type="number" min="0" step="0.01" inputmode="decimal" wire:model.live.debounce.250ms="payments.{{ $index }}.cash_received" aria-describedby="sale-cash-help-{{ $index }} sale-cash-error-{{ $index }}" @error("payments.$index.cash_received") aria-invalid="true" @enderror class="min-h-11 w-full rounded-md border border-emerald-300 bg-white py-2 pl-7 pr-3 text-right text-base font-semibold tabular-nums text-slate-950 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 dark:border-emerald-800 dark:bg-zinc-900 dark:text-white" placeholder="0.00" />
+                                                </span>
+                                            </label>
+                                            <p id="sale-cash-help-{{ $index }}" class="mt-1 text-xs text-emerald-800 dark:text-emerald-300">Captura el billete o la cantidad entregada por el cliente.</p>
+
+                                            <div class="mt-3 flex items-center justify-between gap-3 border-t border-emerald-200 pt-3 dark:border-emerald-900" aria-live="polite" aria-atomic="true">
+                                                <span class="text-sm font-medium text-emerald-950 dark:text-emerald-200">Cambio para el cliente</span>
+                                                <span class="text-xl font-bold tabular-nums text-emerald-800 dark:text-emerald-300">${{ $cashState['change'] }}</span>
+                                            </div>
+
+                                            @if (($payment['cash_received'] ?? '') !== '' && ! $cashState['sufficient'])
+                                                <p role="status" class="mt-2 text-xs font-semibold text-amber-800 dark:text-amber-300">Faltan ${{ $cashState['shortfall'] }} para cubrir este pago.</p>
+                                            @endif
+                                            @error("payments.$index.cash_received")<p id="sale-cash-error-{{ $index }}" role="alert" class="mt-2 text-xs font-medium text-rose-700 dark:text-rose-400">{{ $message }}</p>@enderror
+                                        </div>
+                                    @endif
                                     @error("payments.$index.payment_method_id")<p class="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                                     @error("payments.$index.amount")<p class="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}</p>@enderror
                                 </div>
@@ -199,7 +237,7 @@
                         </div>
 
                         <div class="mt-4 flex flex-col gap-2">
-                            <button type="submit" @disabled(!$hasOpenSession) wire:loading.attr="disabled" wire:target="submit" class="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-60">
+                            <button type="submit" wire:loading.attr="disabled" wire:target="submit" class="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-60">
                                 <svg wire:loading.remove wire:target="submit" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                                 <svg wire:loading wire:target="submit" class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
                                 <span>Registrar venta y cobrar</span>

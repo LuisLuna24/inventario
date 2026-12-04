@@ -45,6 +45,11 @@ class Product extends Model
         return $this->hasMany(StockBalance::class);
     }
 
+    public function inventoryAdjustmentItems(): HasMany
+    {
+        return $this->hasMany(InventoryAdjustmentItem::class);
+    }
+
     public function productTags(): HasMany
     {
         return $this->hasMany(ProductTag::class);

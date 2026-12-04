@@ -8,7 +8,6 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
-use App\Models\PurchaseOrder;
 use App\Models\PurchasePayment;
 use App\Models\User;
 use App\Services\Purchases\PurchaseTotals;
@@ -34,7 +33,6 @@ class Form extends Component
 
     public int|string|null $warehouseId = null;
 
-    public int|string|null $purchaseOrderId = null;
 
     public string $date = '';
 
@@ -78,7 +76,6 @@ class Form extends Component
         $purchase->load(['items.product', 'payments']);
         $this->supplierId = $purchase->supplier_id;
         $this->warehouseId = $purchase->warehouse_id;
-        $this->purchaseOrderId = $purchase->purchase_order_id;
         $this->date = $purchase->date->format('Y-m-d');
         $this->observation = $purchase->observation ?? '';
         $this->lines = $purchase->items->map(fn (PurchaseItem $item): array => [
@@ -101,51 +98,6 @@ class Form extends Component
         }
 
         $this->recalculatePreview();
-    }
-
-    public function updatedPurchaseOrderId(int|string|null $value): void
-    {
-        if ($value === null || $value === '') {
-            return;
-        }
-
-        $order = PurchaseOrder::query()->with(['items.product'])->find($value);
-
-        if ($order === null) {
-            return;
-        }
-
-        $this->supplierId = $order->supplier_id;
-        $this->warehouseId = $order->warehouse_id;
-        $this->lines = $order->items->map(fn ($item): array => [
-            'product_id' => $item->product_id,
-            'name' => $item->product->name,
-            'unit_type' => PurchaseItem::UNIT_PIECE,
-            'quantity' => (string) $item->quantity,
-            'unit_cost' => (string) $item->unit_cost,
-            'piece_cost' => (string) $item->product->cost,
-            'package_cost' => (string) ($item->product->cost_package ?? ''),
-            'units_per_package' => (string) ($item->product->units_package ?? ''),
-        ])->values()->all();
-        $this->recalculatePreview();
-    }
-
-    public function updatedSupplierId(): void
-    {
-        if ($this->purchaseOrderId === null || $this->purchaseOrderId === '') {
-            return;
-        }
-
-        $belongsToSupplier = PurchaseOrder::query()
-            ->whereKey($this->purchaseOrderId)
-            ->where('supplier_id', $this->supplierId)
-            ->exists();
-
-        if (! $belongsToSupplier) {
-            $this->purchaseOrderId = null;
-            $this->lines = [];
-            $this->recalculatePreview();
-        }
     }
 
     public function updatedLines(mixed $value = null, ?string $key = null): void
@@ -292,12 +244,6 @@ class Form extends Component
         $validated = $this->validate([
             'supplierId' => ['required', 'integer', 'exists:suppliers,id'],
             'warehouseId' => ['required', 'integer', 'exists:warehouses,id'],
-            'purchaseOrderId' => [
-                'nullable',
-                'integer',
-                Rule::exists('purchase_orders', 'id')->where('supplier_id', $this->supplierId),
-                Rule::unique('purchases', 'purchase_order_id')->ignore($this->purchase?->id),
-            ],
             'date' => ['required', 'date'],
             'observation' => ['nullable', 'string', 'max:2000'],
             'lines' => ['required', 'array', 'min:1'],
@@ -311,7 +257,6 @@ class Form extends Component
         ], [
             'supplierId.required' => 'Selecciona un proveedor.',
             'warehouseId.required' => 'Selecciona el almacén que recibirá la compra.',
-            'purchaseOrderId.unique' => 'La orden seleccionada ya tiene una compra relacionada.',
             'lines.required' => 'Agrega al menos un producto.',
             'lines.min' => 'Agrega al menos un producto.',
             'lines.*.product_id.distinct' => 'No se puede repetir un producto.',
@@ -347,7 +292,6 @@ class Form extends Component
                 }
 
                 $purchase->update([
-                    'purchase_order_id' => $validated['purchaseOrderId'] ?: null,
                     'supplier_id' => $validated['supplierId'],
                     'warehouse_id' => $validated['warehouseId'],
                     'date' => $validated['date'],
@@ -386,17 +330,6 @@ class Form extends Component
 
     public function render(): View
     {
-        $purchaseOrders = PurchaseOrder::query()
-            ->where('status', '!=', PurchaseOrder::STATUS_PURCHASED)
-            ->when($this->supplierId, fn ($query) => $query->where('supplier_id', $this->supplierId))
-            ->where(function ($query): void {
-                $query->whereDoesntHave('purchase')
-                    ->when($this->purchaseOrderId, fn ($query) => $query->orWhereKey($this->purchaseOrderId));
-            })
-            ->orderByDesc('date')
-            ->limit(50)
-            ->get(['id', 'serie', 'correlative', 'supplier_id']);
-
         $cashSessions = CashSession::query()
             ->with('cashRegister:id,name,warehouse_id')
             ->where('status', 'open')
@@ -426,7 +359,6 @@ class Form extends Component
             ->paginate(16, ['*'], 'productsPage');
 
         return view('livewire.modules.purchases.form', compact(
-            'purchaseOrders',
             'cashSessions',
             'categories',
             'catalogProducts',
@@ -437,7 +369,6 @@ class Form extends Component
     private function createPurchase(array $validated, array $totals): Purchase
     {
         $purchase = Purchase::create([
-            'purchase_order_id' => $validated['purchaseOrderId'] ?: null,
             'supplier_id' => $validated['supplierId'],
             'warehouse_id' => $validated['warehouseId'],
             'voucher_type' => 'purchase',
@@ -462,6 +393,13 @@ class Form extends Component
         $payment = $purchase->payments()->first();
         $amount = $validated['paymentAmount'];
 
+        if ($payment !== null) {
+            $oldSession = CashSession::query()->lockForUpdate()->findOrFail($payment->cash_session_id);
+            if ($oldSession->status !== 'open') {
+                throw ValidationException::withMessages(['paymentAmount' => 'El pago pertenece a una caja cerrada y no puede modificarse.']);
+            }
+        }
+
         if ($amount === null || $amount === '') {
             $payment?->cashMovement()?->delete();
             $payment?->delete();
@@ -473,6 +411,7 @@ class Form extends Component
             ->whereKey($validated['cashSessionId'])
             ->where('status', 'open')
             ->whereHas('cashRegister', fn ($query) => $query->where('warehouse_id', $purchase->warehouse_id))
+            ->lockForUpdate()
             ->first();
 
         if ($session === null) {
@@ -498,6 +437,7 @@ class Form extends Component
             [
                 'cash_session_id' => $session->id,
                 'direction' => 'out',
+                'approval_status' => 'approved',
                 'movement_type' => 'purchase_payment',
                 'amount' => $amount,
                 'created_by' => $user->id,

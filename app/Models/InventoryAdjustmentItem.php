@@ -22,18 +22,21 @@ class InventoryAdjustmentItem extends Model
         ];
     }
 
+    /** @return BelongsTo<InventoryAdjustment, $this> */
     public function inventoryAdjustment(): BelongsTo
     {
         return $this->belongsTo(InventoryAdjustment::class);
     }
 
+    /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
     }
 
+    /** @return HasOne<Inventory, $this> */
     public function inventory(): HasOne
     {
-        return $this->hasOne(Inventory::class);
+        return $this->hasOne(Inventory::class, 'adjustment_item_id');
     }
 }

@@ -25,7 +25,7 @@ test('authenticated users can visit the dashboard', function () {
 
     $response = $this->get(route('dashboard'));
     $response->assertOk();
-    $response->assertSeeLivewire(Dashboard::class);
+    $response->assertSee('Control de caja');
 });
 
 test('dashboard sales summaries only include completed sales from the user warehouse', function () {
@@ -76,7 +76,7 @@ test('dashboard validates and applies an inclusive sales date range', function (
         ->assertHasErrors(['dateFrom', 'dateTo']);
 });
 
-test('a user can open a cash session for an active register in their warehouse', function () {
+test('the dashboard only links to the cash module', function () {
     Carbon::setTestNow('2026-11-27 09:00:00');
 
     $warehouse = Warehouse::create(['name' => 'Central']);
@@ -90,21 +90,11 @@ test('a user can open a cash session for an active register in their warehouse',
 
     $this->actingAs($user);
 
-    Livewire::test(Dashboard::class)
-        ->set('cashRegisterId', $cashRegister->id)
-        ->set('openingAmount', '250.50')
-        ->call('openCash')
-        ->assertHasNoErrors();
-
-    $session = CashSession::query()->sole();
-
-    expect($session->cash_register_id)->toBe($cashRegister->id)
-        ->and($session->opened_by)->toBe($user->id)
-        ->and($session->status)->toBe('open')
-        ->and($session->opening_amount)->toBe('250.50');
+    Livewire::test(Dashboard::class)->assertSee(route('cash-registers.index'));
+    expect(CashSession::count())->toBe(0);
 });
 
-test('a cash register cannot be opened twice on the same business day', function () {
+test('a closed cash register may open another shift on the same business day', function () {
     Carbon::setTestNow('2026-11-27 09:00:00');
 
     $warehouse = Warehouse::create(['name' => 'Central']);
@@ -129,16 +119,11 @@ test('a cash register cannot be opened twice on the same business day', function
 
     $this->actingAs($user);
 
-    Livewire::test(Dashboard::class)
-        ->set('cashRegisterId', $cashRegister->id)
-        ->set('openingAmount', '50')
-        ->call('openCash')
-        ->assertHasErrors(['cashRegisterId']);
-
-    expect(CashSession::count())->toBe(1);
+    app(\App\Services\Cash\OpenCashSession::class)->handle($cashRegister->id, $user, 50);
+    expect(CashSession::count())->toBe(2);
 });
 
-test('closing cash stores expected counted and difference amounts', function () {
+test('closing cash stores expected counted and difference amounts from denominations', function () {
     Carbon::setTestNow('2026-11-27 18:00:00');
 
     $warehouse = Warehouse::create(['name' => 'Central']);
@@ -177,11 +162,7 @@ test('closing cash stores expected counted and difference amounts', function () 
 
     $this->actingAs($user);
 
-    Livewire::test(Dashboard::class)
-        ->set('cashRegisterId', $cashRegister->id)
-        ->set('countedCash', '480')
-        ->call('closeCash')
-        ->assertHasNoErrors();
+    app(\App\Services\Cash\CloseCashSession::class)->handle($session->id, $user, [100 => 4, 20 => 4]);
 
     $session->refresh();
 

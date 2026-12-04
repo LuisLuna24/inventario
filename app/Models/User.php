@@ -90,4 +90,14 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     {
         return $this->hasMany(AuditLog::class);
     }
+
+    public function createdInventoryAdjustments(): HasMany
+    {
+        return $this->hasMany(InventoryAdjustment::class, 'created_by');
+    }
+
+    public function authorizedInventoryAdjustments(): HasMany
+    {
+        return $this->hasMany(InventoryAdjustment::class, 'authorized_by');
+    }
 }

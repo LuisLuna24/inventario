@@ -5,9 +5,6 @@ use Illuminate\Support\Facades\Route;
 test('application routes use english names and parameters', function () {
     $expectedRoutes = [
         'warehouses.index' => 'warehouses',
-        'employees.edit' => 'employees/{employee}/edit',
-        'roles.edit' => 'roles/{role}/edit',
-        'permissions.edit' => 'permissions/{permission}/edit',
         'customers.edit' => 'customers/{customer}/edit',
         'suppliers.edit' => 'suppliers/{supplier}/edit',
         'identities.edit' => 'identities/{identity}/edit',

@@ -272,8 +272,8 @@
 
                         <x-w-input type="date" label="Fecha de recepción" wire:model="date" required />
 
-                        {{-- Panel colapsable para Orden de Compra y Observaciones --}}
-                        <div x-data="{ openDetails: {{ ($purchaseOrderId || $observation !== '' || $errors->hasAny(['purchaseOrderId', 'observation'])) ? 'true' : 'false' }} }" class="pt-0.5">
+                        {{-- Observaciones adicionales --}}
+                        <div x-data="{ openDetails: {{ ($observation !== '' || $errors->has('observation')) ? 'true' : 'false' }} }" class="pt-0.5">
                             <button
                                 type="button"
                                 x-on:click="openDetails = !openDetails"
@@ -281,7 +281,7 @@
                                 aria-controls="purchase-additional-details"
                                 class="flex min-h-10 w-full cursor-pointer items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300 dark:hover:bg-zinc-800"
                             >
-                                <span>Detalles adicionales (orden y notas)</span>
+                                <span>Notas adicionales</span>
                                 <svg
                                     class="h-4 w-4 transition-transform duration-150"
                                     x-bind:class="openDetails ? 'rotate-180' : ''"
@@ -292,22 +292,6 @@
                             </button>
 
                             <div id="purchase-additional-details" x-show="openDetails" x-cloak class="mt-3 space-y-3 rounded-lg border border-slate-200/80 bg-slate-50/50 p-3 dark:border-zinc-700/80 dark:bg-zinc-800/30">
-                                <div>
-                                    <label for="purchase-order-select" class="mb-1 block text-sm font-medium text-slate-700 dark:text-zinc-300">
-                                        Orden de compra
-                                    </label>
-                                    <select
-                                        id="purchase-order-select"
-                                        wire:model.live="purchaseOrderId"
-                                        class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-                                    >
-                                        <option value="">Sin orden</option>
-                                        @foreach ($purchaseOrders as $order)
-                                            <option value="{{ $order->id }}">{{ $order->serie }}-{{ $order->correlative }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('purchaseOrderId') <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
-                                </div>
                                 <x-w-textarea label="Observaciones" wire:model="observation" rows="2" placeholder="Notas internas de la compra..." />
                             </div>
                         </div>

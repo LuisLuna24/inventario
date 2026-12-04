@@ -26,7 +26,8 @@ final class CashRegisterTable extends PowerGridComponent
 
     public function datasource(): Builder
     {
-        return CashRegister::query()->with('warehouse');
+        abort_unless(auth()->user()?->can('cash.sessions.view'), 403);
+        return CashRegister::query()->with('warehouse')->where('warehouse_id', auth()->user()->warehouse_id);
     }
 
     public function relationSearch(): array
@@ -79,6 +80,7 @@ final class CashRegisterTable extends PowerGridComponent
 
     public function onPluginUpdated(string $plugin, string $event, array $params): void
     {
+        abort_unless(auth()->user()?->can('cash.registers.manage'), 403);
         if ($plugin !== 'toggleable' || $event !== 'updated' || data_get($params, 'field') !== 'is_active_toggle') {
             return;
         }
@@ -90,7 +92,10 @@ final class CashRegisterTable extends PowerGridComponent
             return;
         }
 
-        $warehouse = CashRegister::findOrFail((string) $warehouseId);
+        $warehouse = CashRegister::query()->where('warehouse_id', auth()->user()->warehouse_id)->findOrFail((string) $warehouseId);
+        if ((string) $value === '0' && $warehouse->cashSessions()->where('status', 'open')->exists()) {
+            return;
+        }
         $warehouse->is_active = (string) $value === '1';
         $warehouse->save();
 

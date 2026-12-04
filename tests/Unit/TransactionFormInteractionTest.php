@@ -53,3 +53,59 @@ test('sale quantity controls keep the total and payment amount synchronized', fu
     expect($form->lines[0]['quantity'])->toBe('1')
         ->and($form->total)->toBe('116.00');
 });
+
+test('sale cash payment calculates change and shortfall', function () {
+    $form = new SaleForm;
+    $form->payments = [[
+        'payment_method_id' => 1,
+        'amount' => '200.00',
+        'reference' => '',
+        'cash_received' => '500.00',
+    ]];
+
+    expect($form->cashStateForPayment(0))->toBe([
+        'change' => '300.00',
+        'shortfall' => '0.00',
+        'sufficient' => true,
+    ]);
+
+    $form->payments[0]['cash_received'] = '150.00';
+
+    expect($form->cashStateForPayment(0))->toBe([
+        'change' => '0.00',
+        'shortfall' => '50.00',
+        'sufficient' => false,
+    ]);
+
+    $form->payments[0]['cash_received'] = '200.00';
+
+    expect($form->cashStateForPayment(0))->toBe([
+        'change' => '0.00',
+        'shortfall' => '0.00',
+        'sufficient' => true,
+    ]);
+});
+
+test('split sale payments calculate cash change against the cash line amount', function () {
+    $form = new SaleForm;
+    $form->payments = [
+        [
+            'payment_method_id' => 1,
+            'amount' => '120.00',
+            'reference' => '',
+            'cash_received' => '200.00',
+        ],
+        [
+            'payment_method_id' => 2,
+            'amount' => '80.00',
+            'reference' => '',
+            'cash_received' => '',
+        ],
+    ];
+
+    expect($form->cashStateForPayment(0))->toBe([
+        'change' => '80.00',
+        'shortfall' => '0.00',
+        'sufficient' => true,
+    ]);
+});

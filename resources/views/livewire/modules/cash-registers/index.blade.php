@@ -1,7 +1,9 @@
 <div>
     <div class="mb-4 flex items-center justify-between">
         <h1 class="text-2xl font-bold">{{ __('Cajas') }}</h1>
-        <x-w-button label="Nueva caja" icon="plus" primary wire:click="create" />
+        @can('cash.registers.manage')
+            <x-w-button label="Nueva caja" icon="plus" primary wire:click="create" />
+        @endcan
     </div>
 
     <livewire:tables.cash-register.cash-register-table />

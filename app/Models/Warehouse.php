@@ -28,4 +28,14 @@ class Warehouse extends Model
     {
         return $this->hasMany(StockBalance::class);
     }
+
+    public function inventoryAdjustments(): HasMany
+    {
+        return $this->hasMany(InventoryAdjustment::class);
+    }
+
+    public function inventories(): HasMany
+    {
+        return $this->hasMany(Inventory::class);
+    }
 }

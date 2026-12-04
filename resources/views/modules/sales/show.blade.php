@@ -18,13 +18,43 @@
             <div class="flex flex-wrap gap-2">
                 <x-w-button label="Volver" icon="arrow-left" flat :href="route('sales.index')" wire:navigate />
                 @if ($sale->status === \App\Models\Sale::STATUS_COMPLETED)
-                    <form method="POST" action="{{ route('sales.cancel', $sale) }}" onsubmit="return confirm('¿Cancelar esta venta y revertir sus movimientos de inventario y caja?')">
+                    <form id="cancel-sale-form-{{ $sale->id }}" method="POST" action="{{ route('sales.cancel', $sale) }}">
                         @csrf
-                        <x-w-button type="submit" label="Cancelar venta" icon="x-mark" negative />
+                        <x-w-button
+                            type="button"
+                            label="Cancelar venta"
+                            icon="x-mark"
+                            negative
+                            x-on:click="$openModal('cancel-sale-{{ $sale->id }}')"
+                        />
                     </form>
                 @endif
             </div>
         </div>
+
+        @if ($sale->status === \App\Models\Sale::STATUS_COMPLETED)
+            <x-w-modal-card title="Cancelar venta" name="cancel-sale-{{ $sale->id }}" max-width="md">
+                <div class="space-y-3">
+                    <p class="text-sm leading-6 text-zinc-700 dark:text-zinc-300">
+                        ¿Confirmas que deseas cancelar la venta <strong>{{ $sale->folio }}</strong>?
+                    </p>
+                    <p class="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+                        Esta acción revertirá sus movimientos de inventario y registrará las salidas de caja correspondientes.
+                    </p>
+                </div>
+
+                <x-slot name="footer" class="flex justify-end gap-3">
+                    <x-w-button type="button" label="Regresar" flat x-on:click="close" />
+                    <x-w-button
+                        type="submit"
+                        label="Sí, cancelar venta"
+                        icon="x-mark"
+                        negative
+                        form="cancel-sale-form-{{ $sale->id }}"
+                    />
+                </x-slot>
+            </x-w-modal-card>
+        @endif
 
         <dl class="mt-6 grid overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4 dark:border-zinc-700 dark:bg-zinc-700">
             <div class="bg-slate-50 p-4 dark:bg-zinc-800">

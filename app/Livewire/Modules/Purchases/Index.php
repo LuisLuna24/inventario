@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Modules\Purchases;
 
-use App\Exceptions\ExcessPurchaseQuantityException;
 use App\Models\Purchase;
 use App\Models\User;
 use App\Services\Purchases\ReceivePurchase;
@@ -16,15 +15,8 @@ use Throwable;
 
 class Index extends Component
 {
-    public bool $excessModal = false;
-
-    public ?int $pendingPurchaseId = null;
-
-    /** @var array<int, string> */
-    public array $excessProducts = [];
-
     #[On('confirm-purchase')]
-    public function confirmPurchase(int|string $rowId, bool $excessConfirmed = false): void
+    public function confirmPurchase(int|string $rowId): void
     {
         $purchase = Purchase::query()->findOrFail($rowId);
         $user = Auth::user();
@@ -34,18 +26,13 @@ class Index extends Component
         }
 
         try {
-            app(ReceivePurchase::class)->handle($purchase, $user, $excessConfirmed);
-            $this->closeExcessModal();
+            app(ReceivePurchase::class)->handle($purchase, $user);
             $this->dispatch('pg:eventRefresh-purchaseTable');
             Flux::toast(
                 heading: 'Compra confirmada',
                 text: 'La entrada de inventario se registró correctamente.',
                 variant: 'success',
             );
-        } catch (ExcessPurchaseQuantityException $exception) {
-            $this->pendingPurchaseId = (int) $rowId;
-            $this->excessProducts = $exception->products;
-            $this->excessModal = true;
         } catch (Throwable $exception) {
             report($exception);
             Flux::toast(
@@ -56,20 +43,6 @@ class Index extends Component
                 variant: 'warning',
             );
         }
-    }
-
-    public function confirmExcess(): void
-    {
-        if ($this->pendingPurchaseId !== null) {
-            $this->confirmPurchase($this->pendingPurchaseId, true);
-        }
-    }
-
-    public function closeExcessModal(): void
-    {
-        $this->excessModal = false;
-        $this->pendingPurchaseId = null;
-        $this->excessProducts = [];
     }
 
     public function render(): View

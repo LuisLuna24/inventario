@@ -2,12 +2,10 @@
 
 namespace App\Services\Purchases;
 
-use App\Exceptions\ExcessPurchaseQuantityException;
 use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
-use App\Models\PurchaseOrder;
 use App\Models\StockBalance;
 use App\Models\User;
 use DomainException;
@@ -15,9 +13,9 @@ use Illuminate\Support\Facades\DB;
 
 class ReceivePurchase
 {
-    public function handle(Purchase $purchase, User $user, bool $excessConfirmed = false): Purchase
+    public function handle(Purchase $purchase, User $user): Purchase
     {
-        return DB::transaction(function () use ($purchase, $user, $excessConfirmed): Purchase {
+        return DB::transaction(function () use ($purchase, $user): Purchase {
             $lockedPurchase = Purchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
 
             if ($lockedPurchase->isReceived()) {
@@ -28,16 +26,10 @@ class ReceivePurchase
                 throw new DomainException('Solo las compras en borrador pueden confirmarse.');
             }
 
-            $lockedPurchase->load(['items.product', 'purchaseOrder.items.product']);
+            $lockedPurchase->load(['items.product']);
 
             if ($lockedPurchase->items->isEmpty()) {
                 throw new DomainException('La compra debe contener al menos un producto.');
-            }
-
-            $excessProducts = $this->excessProducts($lockedPurchase);
-
-            if ($excessProducts !== [] && ! $excessConfirmed) {
-                throw new ExcessPurchaseQuantityException($excessProducts);
             }
 
             foreach ($lockedPurchase->items as $item) {
@@ -50,35 +42,8 @@ class ReceivePurchase
                 'confirmed_at' => now(),
             ])->save();
 
-            if ($lockedPurchase->purchaseOrder !== null) {
-                $lockedPurchase->purchaseOrder->update(['status' => PurchaseOrder::STATUS_PURCHASED]);
-            }
-
             return $lockedPurchase->refresh();
         }, 3);
-    }
-
-    /** @return array<int, string> */
-    private function excessProducts(Purchase $purchase): array
-    {
-        if ($purchase->purchaseOrder === null) {
-            return [];
-        }
-
-        $ordered = $purchase->purchaseOrder->items
-            ->groupBy('product_id')
-            ->map(fn ($items): float => (float) $items->sum('quantity'));
-
-        return $purchase->items
-            ->groupBy('product_id')
-            ->filter(function ($items, int|string $productId) use ($ordered): bool {
-                $receivedPieces = $items->sum(fn (PurchaseItem $item): float => $item->inventoryQuantity());
-
-                return $receivedPieces > (float) $ordered->get($productId, 0);
-            })
-            ->map(fn ($items): string => $items->first()->product->name)
-            ->values()
-            ->all();
     }
 
     private function receiveItem(Purchase $purchase, PurchaseItem $item, User $user): void

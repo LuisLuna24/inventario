@@ -6,8 +6,8 @@ use App\Models\Quote;
 use App\Models\Sale;
 use App\Services\Sales\CancelSale;
 use DomainException;
-use Flux\Flux;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redirect;
 use Throwable;
@@ -47,17 +47,28 @@ class SaleController extends Controller
         return view('modules.sales.show', compact('sale'));
     }
 
-    public function cancel(Sale $sale, CancelSale $cancelSale)
+    public function cancel(Sale $sale, CancelSale $cancelSale): RedirectResponse
     {
         abort_unless((int) $sale->warehouse_id === (int) Auth::user()->warehouse_id, 404);
+
         try {
             $cancelSale->handle($sale, Auth::user());
-            Flux::toast(heading: 'Venta cancelada', text: 'Se revirtió el inventario y se registraron las salidas de caja.', variant: 'success');
+
+            $toast = [
+                'heading' => 'Venta cancelada',
+                'text' => 'Se revirtió el inventario y se registraron las salidas de caja.',
+                'variant' => 'success',
+            ];
         } catch (Throwable $exception) {
             report($exception);
-            Flux::toast(heading: 'No se pudo cancelar', text: $exception instanceof DomainException ? $exception->getMessage() : 'Ocurrió un error al cancelar la venta.', variant: 'warning');
+
+            $toast = [
+                'heading' => 'No se pudo cancelar',
+                'text' => $exception instanceof DomainException ? $exception->getMessage() : 'Ocurrió un error al cancelar la venta.',
+                'variant' => 'warning',
+            ];
         }
 
-        return Redirect::route('sales.index');
+        return Redirect::route('sales.index')->with('toast', $toast);
     }
 }

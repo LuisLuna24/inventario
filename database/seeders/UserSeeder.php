@@ -33,7 +33,7 @@ class UserSeeder extends Seeder
             Warehouse::create($warehouse);
         }
 
-        User::create([
+        $admin = User::create([
             'name' => 'Admin',
             'email' => 'eduarlun4@gmail.com',
             'type_user_id' => 1,
@@ -41,5 +41,6 @@ class UserSeeder extends Seeder
             'email_verified_at' => now(),
             'password' => bcrypt('Admin123#'),
         ]);
+        $admin->assignRole('Administrador');
     }
 }

@@ -3,15 +3,13 @@
 use App\Http\Controllers\CashRegisterController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CustomerController;
-use App\Http\Controllers\EmployeesController;
 use App\Http\Controllers\IdentityController;
+use App\Http\Controllers\InventoryAdjustmentController;
 use App\Http\Controllers\PaymentMethodController;
-use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\QuoteController;
 use App\Http\Controllers\SaleController;
-use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\WarehousesController;
 use Illuminate\Support\Facades\Route;
@@ -24,11 +22,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // 1. WAREHOUSES
     Route::resource('warehouses', WarehousesController::class)->only(['index']);
     Route::resource('cash-registers', CashRegisterController::class)->only(['index', 'show']);
-
-    // 2. USERS
-    Route::resource('employees', EmployeesController::class)->only(['index', 'create', 'edit']);
-    Route::resource('roles', RoleController::class)->only(['index', 'create', 'edit']);
-    Route::resource('permissions', PermissionController::class)->only(['index', 'create', 'edit']);
+    Route::get('cash-registers/{cashRegister}/sessions/{cashSession}/print', [CashRegisterController::class, 'print'])->name('cash-registers.sessions.print');
 
     // 3. CUSTOMERS AND SUPPLIERS
     Route::resource('customers', CustomerController::class)->only(['index', 'create', 'edit']);
@@ -42,6 +36,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // 5. PURCHASES
     Route::resource('purchases', PurchaseController::class)->only(['index', 'create', 'edit', 'show']);
+    Route::resource('inventory-adjustments', InventoryAdjustmentController::class)->only(['index', 'create', 'show']);
 
     // 6. QUOTES AND SALES
     Route::resource('quotes', QuoteController::class)->only(['index', 'create', 'edit', 'show']);

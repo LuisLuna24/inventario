@@ -24,6 +24,7 @@ class Index extends Component
 
     public function create(): void
     {
+        abort_unless(auth()->user()->can('cash.registers.manage'), 403);
         $this->resetForm();
         $this->modalForm = true;
     }
@@ -31,8 +32,9 @@ class Index extends Component
     #[On('edit-cash-register')]
     public function edit(int|string $rowId): void
     {
+        abort_unless(auth()->user()->can('cash.registers.manage'), 403);
         $this->resetForm();
-        $this->cashRegisterBeingEdited = CashRegister::findOrFail($rowId);
+        $this->cashRegisterBeingEdited = CashRegister::query()->where('warehouse_id', auth()->user()->warehouse_id)->findOrFail($rowId);
         $this->name = $this->cashRegisterBeingEdited->name;
         $this->code = $this->cashRegisterBeingEdited->code;
         $this->warehouse_id = $this->cashRegisterBeingEdited->warehouse_id;
@@ -41,6 +43,7 @@ class Index extends Component
 
     public function submit(): void
     {
+        abort_unless(auth()->user()->can('cash.registers.manage'), 403);
         $validated = $this->validate([
             'name' => [
                 'required',
@@ -57,7 +60,7 @@ class Index extends Component
                 Rule::unique('cash_registers', 'code')
                     ->ignore($this->cashRegisterBeingEdited?->id),
             ],
-            'warehouse_id' => ['required', 'integer', 'min:1'],
+            'warehouse_id' => ['required', 'integer', Rule::in([auth()->user()->warehouse_id])],
         ]);
 
         try {
@@ -97,15 +100,17 @@ class Index extends Component
     #[On('delete-cash-register')]
     public function delete(int|string $rowId): void
     {
-        $cashRegister = CashRegister::findOrFail($rowId);
+        abort_unless(auth()->user()->can('cash.registers.manage'), 403);
+        $cashRegister = CashRegister::query()->where('warehouse_id', auth()->user()->warehouse_id)->findOrFail($rowId);
 
-        if ($cashRegister->products()->exists()) {
+        if ($cashRegister->cashSessions()->exists()) {
+            $cashRegister->update(['is_active' => false]);
             Flux::toast(
-                heading: 'No se puede eliminar',
-                text: 'La caja tiene productos relacionados.',
-                variant: 'warning',
+                heading: 'Caja desactivada',
+                text: 'Se conservaron sus sesiones y movimientos.',
+                variant: 'success',
             );
-
+            $this->dispatch('pg:eventRefresh-cashRegisterTable');
             return;
         }
 

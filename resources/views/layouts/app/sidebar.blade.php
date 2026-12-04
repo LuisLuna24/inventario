@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 
 <head>
     @include('partials.head')
@@ -10,73 +10,94 @@
         class="border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
         <flux:sidebar.header>
             <x-app-logo :sidebar="true" href="{{ route('dashboard') }}" wire:navigate />
+            <flux:spacer />
+            <x-theme-toggle />
             <flux:sidebar.collapse class="lg:hidden" />
         </flux:sidebar.header>
 
         <flux:sidebar.nav>
-            <flux:sidebar.group :heading="__('Platform')" class="grid">
+            <flux:sidebar.group :heading="__('Plataforma')" class="grid">
                 <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')"
                     wire:navigate>
                     {{ __('Dashboard') }}
                 </flux:sidebar.item>
-                <flux:sidebar.item icon="banknotes" :href="route('cash-registers.index')" :current="request()->routeIs('cash-registers.*')"
-                    wire:navigate>
-                    {{ __('Cajas') }}
-                </flux:sidebar.item>
-                <flux:sidebar.item icon="shopping-cart" :href="route('purchases.index')" :current="request()->routeIs('purchases.*')"
-                    wire:navigate>
-                    {{ __('Compras') }}
-                </flux:sidebar.item>
-                <flux:sidebar.item icon="document-text" :href="route('quotes.index')" :current="request()->routeIs('quotes.*')" wire:navigate>
-                    Presupuestos
-                </flux:sidebar.item>
-                <flux:sidebar.item icon="shopping-bag" :href="route('sales.index')" :current="request()->routeIs('sales.*')" wire:navigate>
-                    Ventas
-                </flux:sidebar.item>
-            </flux:sidebar.group>
-            <flux:sidebar.group expandable icon="list-bullet" heading="Catalogos" class="grid"
-                :expanded="request()->routeIs([
+                <flux:sidebar.group expandable icon="list-bullet" heading="Catalogos" class="grid" :expanded="request()->routeIs([
                                         'categories.index',
                                         'products.*',
                                         'warehouses.index',
                                         'methods.index'
                                     ])">
-                <flux:sidebar.item icon="credit-card" :href="route('methods.index')"
-                    :current="request()->routeIs('methods.index')" wire:navigate>
-                    Metodos de Pago
+                    <flux:sidebar.item icon="credit-card" :href="route('methods.index')"
+                        :current="request()->routeIs('methods.index')" wire:navigate>
+                        Metodos de Pago
+                    </flux:sidebar.item>
+                    <flux:sidebar.item icon="swatch" :href="route('categories.index')"
+                        :current="request()->routeIs('categories.index')" wire:navigate>
+                        Categorías
+                    </flux:sidebar.item>
+                    <flux:sidebar.item icon="cube" :href="route('products.index')"
+                        :current="request()->routeIs('products.*')" wire:navigate>
+                        Productos
+                    </flux:sidebar.item>
+                    <flux:sidebar.item icon="building-storefront" :href="route('warehouses.index')"
+                        :current="request()->routeIs('warehouses.index')" wire:navigate>
+                        Almacenes
+                    </flux:sidebar.item>
+                </flux:sidebar.group>
+
+
+            </flux:sidebar.group>
+
+            <flux:sidebar.group :heading="__('Compras')" class="grid">
+                <flux:sidebar.item icon="shopping-cart" :href="route('purchases.index')"
+                    :current="request()->routeIs('purchases.*')" wire:navigate>
+                    {{ __('Compras') }}
                 </flux:sidebar.item>
-                <flux:sidebar.item icon="swatch" :href="route('categories.index')"
-                    :current="request()->routeIs('categories.index')" wire:navigate>
-                    Categorías
-                </flux:sidebar.item>
-                <flux:sidebar.item icon="cube" :href="route('products.index')"
-                    :current="request()->routeIs('products.*')" wire:navigate>
-                    Productos
-                </flux:sidebar.item>
-                <flux:sidebar.item icon="building-storefront" :href="route('warehouses.index')"
-                    :current="request()->routeIs('warehouses.index')" wire:navigate>
-                    Almacenes
+                <flux:sidebar.item icon="adjustments-horizontal" :href="route('inventory-adjustments.index')"
+                    :current="request()->routeIs('inventory-adjustments.*')" wire:navigate>
+                    {{ __('Ajustes de inventario') }}
                 </flux:sidebar.item>
             </flux:sidebar.group>
-            <flux:sidebar.group expandable icon="users" heading="Clientes y Proveedores" class="grid"
-                :expanded="request()->routeIs([
+
+            <flux:sidebar.group :heading="__('Ventas')" class="grid">
+                @can('cash.sessions.view')
+                <flux:sidebar.item icon="banknotes" :href="route('cash-registers.index')"
+                    :current="request()->routeIs('cash-registers.*')" wire:navigate>
+                    {{ __('Cajas') }}
+                </flux:sidebar.item>
+                @endcan
+                <flux:sidebar.item icon="document-text" :href="route('quotes.index')"
+                    :current="request()->routeIs('quotes.*')" wire:navigate>
+                    Presupuestos
+                </flux:sidebar.item>
+                <flux:sidebar.item icon="shopping-bag" :href="route('sales.index')"
+                    :current="request()->routeIs('sales.*')" wire:navigate>
+                    Ventas
+                </flux:sidebar.item>
+            </flux:sidebar.group>
+
+
+            <flux:sidebar.group :heading="__('Usuarios')" class="grid">
+                <flux:sidebar.group expandable icon="users" heading="Clientes y Proveedores" class="grid" :expanded="request()->routeIs([
                                         'customers.*',
                                         'suppliers.*',
                                         'identities.index'
                                     ])">
-                <flux:sidebar.item icon="document-text" :href="route('identities.index')"
-                    :current="request()->routeIs('identities.index')" wire:navigate>
-                    Identidades
-                </flux:sidebar.item>
-                <flux:sidebar.item icon="user" :href="route('customers.index')"
-                    :current="request()->routeIs('customers.*')" wire:navigate>
-                    Clientes
-                </flux:sidebar.item>
-                <flux:sidebar.item icon="user" :href="route('suppliers.index')"
-                    :current="request()->routeIs('suppliers.*')" wire:navigate>
-                    Proveedores
-                </flux:sidebar.item>
+                    <flux:sidebar.item icon="document-text" :href="route('identities.index')"
+                        :current="request()->routeIs('identities.index')" wire:navigate>
+                        Identidades
+                    </flux:sidebar.item>
+                    <flux:sidebar.item icon="user" :href="route('customers.index')"
+                        :current="request()->routeIs('customers.*')" wire:navigate>
+                        Clientes
+                    </flux:sidebar.item>
+                    <flux:sidebar.item icon="user" :href="route('suppliers.index')"
+                        :current="request()->routeIs('suppliers.*')" wire:navigate>
+                        Proveedores
+                    </flux:sidebar.item>
+                </flux:sidebar.group>
             </flux:sidebar.group>
+
         </flux:sidebar.nav>
 
         <flux:spacer />
@@ -101,6 +122,8 @@
         <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" />
 
         <flux:spacer />
+
+        <x-theme-toggle />
 
         <flux:dropdown position="top" align="end">
             <flux:profile :initials="auth()->user()->initials()" icon-trailing="chevron-down" />
@@ -143,10 +166,14 @@
     {{ $slot }}
 
     @persist('toast')
-        <flux:toast.group>
-            <flux:toast />
-        </flux:toast.group>
+    <flux:toast.group>
+        <flux:toast />
+    </flux:toast.group>
     @endpersist
+
+    @if (session()->has('toast'))
+        <div x-data x-init="$flux.toast(@js(session('toast')))" hidden></div>
+    @endif
 
     @fluxScripts
 </body>

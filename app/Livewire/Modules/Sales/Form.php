@@ -32,13 +32,15 @@ class Form extends Component
 
     public string $observation = '';
 
+    public int|string|null $cashSessionId = null;
+
     public string $productSearch = '';
 
     public int|string|null $categoryId = null;
 
     public array $lines = [];
 
-    public array $payments = [['payment_method_id' => '', 'amount' => '', 'reference' => '']];
+    public array $payments = [['payment_method_id' => '', 'amount' => '', 'reference' => '', 'cash_received' => '']];
 
     public string $subtotal = '0.00';
 
@@ -49,6 +51,12 @@ class Form extends Component
     public function mount(?Quote $quote = null): void
     {
         abort_unless(Auth::user()?->warehouse_id, 403, 'Tu usuario no tiene un almacén asignado.');
+        $openSessions = CashSession::query()->where('status', 'open')
+            ->whereHas('cashRegister', fn ($query) => $query->where('warehouse_id', Auth::user()->warehouse_id))
+            ->pluck('id');
+        if ($openSessions->count() === 1) {
+            $this->cashSessionId = $openSessions->first();
+        }
         if ($quote === null) {
             return;
         }
@@ -147,7 +155,7 @@ class Form extends Component
     public function addPaymentMethod(): void
     {
         if (count($this->payments) < 2) {
-            $this->payments[] = ['payment_method_id' => '', 'amount' => '', 'reference' => ''];
+            $this->payments[] = ['payment_method_id' => '', 'amount' => '', 'reference' => '', 'cash_received' => ''];
             $this->syncPaymentAmounts();
         }
     }
@@ -169,6 +177,7 @@ class Form extends Component
             'lines.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0'],
             'payments' => ['required', 'array', 'min:1', 'max:2'], 'payments.*.payment_method_id' => ['required', 'integer', 'exists:payment_methods,id'],
             'payments.*.amount' => ['required', 'numeric', 'gt:0'], 'payments.*.reference' => ['nullable', 'string', 'max:100'],
+            'payments.*.cash_received' => ['nullable', 'numeric', 'min:0'],
         ], ['lines.required' => 'Agrega al menos un producto.', 'lines.min' => 'Agrega al menos un producto.', 'payments.*.payment_method_id.required' => 'Selecciona un método de pago.']);
         $user = Auth::user();
         abort_unless($user instanceof User, 403);
@@ -184,10 +193,11 @@ class Form extends Component
                     throw ValidationException::withMessages(['quoteId' => 'El presupuesto ya fue convertido en venta.']);
                 }
             }
-            $session = CashSession::query()->where('status', 'open')->whereHas('cashRegister', fn ($q) => $q->where('warehouse_id', $user->warehouse_id))->lockForUpdate()->first();
-            if (! $session) {
-                throw ValidationException::withMessages(['payments' => 'No hay una sesión de caja abierta para el almacén de tu usuario.']);
-            }
+            $session = $this->cashSessionId
+                ? CashSession::query()->whereKey($this->cashSessionId)->where('status', 'open')
+                    ->whereHas('cashRegister', fn ($q) => $q->where('warehouse_id', $user->warehouse_id))
+                    ->lockForUpdate()->first()
+                : null;
             $products = Product::query()->whereIn('id', collect($data['lines'])->pluck('product_id'))->lockForUpdate()->get()->keyBy('id');
             $subtotal = $tax = $total = 0.0;
             $prepared = [];
@@ -214,16 +224,38 @@ class Form extends Component
             if ($paymentTotal !== round($total, 2)) {
                 throw ValidationException::withMessages(['payments' => 'La suma de los pagos debe ser igual al total de la venta.']);
             }
-            $methods = PaymentMethod::query()->whereIn('id', collect($data['payments'])->pluck('payment_method_id'))->where('is_active', true)->count();
-            if ($methods !== count($data['payments'])) {
+            $methods = PaymentMethod::query()
+                ->whereIn('id', collect($data['payments'])->pluck('payment_method_id'))
+                ->where('is_active', true)
+                ->get()
+                ->keyBy('id');
+            if ($methods->count() !== count($data['payments'])) {
                 throw ValidationException::withMessages(['payments' => 'Selecciona métodos de pago activos y distintos.']);
             }
             if (collect($data['payments'])->pluck('payment_method_id')->unique()->count() !== count($data['payments'])) {
                 throw ValidationException::withMessages(['payments' => 'Usa métodos de pago diferentes.']);
             }
+            if ($methods->contains(fn (PaymentMethod $method): bool => $method->is_cash) && $session === null) {
+                throw ValidationException::withMessages(['cashSessionId' => 'Selecciona una sesión abierta de tu almacén para recibir efectivo.']);
+            }
+            foreach ($data['payments'] as $index => $paymentData) {
+                $method = $methods->get((int) $paymentData['payment_method_id']);
+
+                if (! $method?->is_cash) {
+                    continue;
+                }
+
+                if ($paymentData['cash_received'] === null || $paymentData['cash_received'] === '') {
+                    throw ValidationException::withMessages(["payments.$index.cash_received" => 'Ingresa el efectivo recibido.']);
+                }
+
+                if (round((float) $paymentData['cash_received'], 2) < round((float) $paymentData['amount'], 2)) {
+                    throw ValidationException::withMessages(["payments.$index.cash_received" => 'El efectivo recibido no cubre el importe del pago.']);
+                }
+            }
 
             $sale = Sale::create(['quote_id' => $quote?->id, 'customer_id' => $data['customerId'] ?: $quote?->customer_id, 'warehouse_id' => $user->warehouse_id,
-                'cash_session_id' => $session->id, 'created_by' => $user->id, 'voucher_type' => 'sale', 'serie' => 'VEN'.now()->format('Y'),
+                'cash_session_id' => $session?->id, 'created_by' => $user->id, 'voucher_type' => 'sale', 'serie' => 'VEN'.now()->format('Y'),
                 'correlative' => Str::upper(Str::random(16)), 'date' => now(), 'subtotal' => round($subtotal, 2), 'discount_total' => 0,
                 'tax_total' => round($tax, 2), 'total' => round($total, 2), 'status' => Sale::STATUS_COMPLETED, 'observation' => $data['observation'] ?: null]);
             foreach ($prepared as $line) {
@@ -235,8 +267,11 @@ class Form extends Component
                 Inventory::create(['warehouse_id' => $user->warehouse_id, 'product_id' => $product->id, 'sale_item_id' => $item->id, 'movement_type' => 'sale', 'detail' => 'Venta '.$sale->serie.'-'.$sale->correlative, 'quantity_in' => 0, 'quantity_out' => $line['quantity'], 'cost_in' => 0, 'cost_out' => $product->cost, 'total_in' => 0, 'total_out' => $item->cost_total, 'quantity_balance' => $quantityBalance, 'cost_balance' => $product->cost, 'total_balance' => round($quantityBalance * (float) $product->cost, 2), 'created_by' => $user->id, 'occurred_at' => now()]);
             }
             foreach ($data['payments'] as $paymentData) {
-                $payment = $sale->payments()->create(['cash_session_id' => $session->id, 'payment_method_id' => $paymentData['payment_method_id'], 'payment_kind' => 'new_payment', 'amount' => $paymentData['amount'], 'received_at' => now(), 'received_by' => $user->id, 'reference' => $paymentData['reference'] ?: null]);
-                CashMovement::create(['cash_session_id' => $session->id, 'sale_payment_id' => $payment->id, 'direction' => 'in', 'movement_type' => 'sale_payment', 'amount' => $paymentData['amount'], 'created_by' => $user->id, 'occurred_at' => now(), 'description' => 'Pago de venta '.$sale->serie.'-'.$sale->correlative]);
+                $isCash = $methods->get((int) $paymentData['payment_method_id'])->is_cash;
+                $payment = $sale->payments()->create(['cash_session_id' => $isCash ? $session?->id : null, 'payment_method_id' => $paymentData['payment_method_id'], 'payment_kind' => 'new_payment', 'amount' => $paymentData['amount'], 'received_at' => now(), 'received_by' => $user->id, 'reference' => $paymentData['reference'] ?: null]);
+                if ($isCash) {
+                    CashMovement::create(['cash_session_id' => $session->id, 'sale_payment_id' => $payment->id, 'direction' => 'in', 'movement_type' => 'sale_payment', 'amount' => $paymentData['amount'], 'approval_status' => 'approved', 'created_by' => $user->id, 'occurred_at' => now(), 'description' => 'Pago de venta '.$sale->serie.'-'.$sale->correlative]);
+                }
             }
             if ($quote) {
                 $quote->update(['status' => Quote::STATUS_CONVERTED]);
@@ -257,7 +292,23 @@ class Form extends Component
             ->when($this->categoryId, fn ($q) => $q->where('category_id', $this->categoryId))->orderBy('name')->paginate(16, ['*'], 'productsPage');
         $cashSessions = CashSession::query()->with('cashRegister')->where('status', 'open')->whereHas('cashRegister', fn ($q) => $q->where('warehouse_id', $user->warehouse_id))->get();
 
-        return view('livewire.modules.sales.form', ['products' => $products, 'categories' => Category::query()->orderBy('name')->get(), 'methods' => PaymentMethod::query()->where('is_active', true)->orderBy('name')->get(), 'quotes' => Quote::query()->where('warehouse_id', $user->warehouse_id)->where('status', Quote::STATUS_PENDING)->where('expires_at', '>', now())->orderByDesc('date')->get(), 'customers' => Customer::query()->orderBy('name')->get(), 'hasOpenSession' => $cashSessions->isNotEmpty()]);
+        $methods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
+
+        return view('livewire.modules.sales.form', ['products' => $products, 'categories' => Category::query()->orderBy('name')->get(), 'methods' => $methods, 'cashMethodIds' => $methods->where('is_cash', true)->pluck('id')->all(), 'quotes' => Quote::query()->where('warehouse_id', $user->warehouse_id)->where('status', Quote::STATUS_PENDING)->where('expires_at', '>', now())->orderByDesc('date')->get(), 'customers' => Customer::query()->orderBy('name')->get(), 'cashSessions' => $cashSessions, 'hasOpenSession' => $cashSessions->isNotEmpty()]);
+    }
+
+    /** @return array{change: string, shortfall: string, sufficient: bool} */
+    public function cashStateForPayment(int $index): array
+    {
+        $payment = $this->payments[$index] ?? [];
+        $amount = is_numeric($payment['amount'] ?? null) ? round((float) $payment['amount'], 2) : 0.0;
+        $received = is_numeric($payment['cash_received'] ?? null) ? round((float) $payment['cash_received'], 2) : 0.0;
+
+        return [
+            'change' => number_format(max($received - $amount, 0), 2, '.', ''),
+            'shortfall' => number_format(max($amount - $received, 0), 2, '.', ''),
+            'sufficient' => $received >= $amount && $amount > 0,
+        ];
     }
 
     private function recalculate(): void

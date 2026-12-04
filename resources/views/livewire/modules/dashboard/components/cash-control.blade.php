@@ -38,44 +38,14 @@
         @else
             <div class="w-full rounded-xl border border-dashed border-zinc-300 p-4 lg:max-w-md dark:border-zinc-700">
                 <p class="font-medium text-zinc-800 dark:text-zinc-200">No hay una sesión abierta en esta caja.</p>
-                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Abre la caja antes de registrar ventas o movimientos de efectivo.</p>
+                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Para recibir efectivo o registrar movimientos, abre un turno en el módulo de cajas.</p>
             </div>
         @endif
     </div>
 
     <div class="mt-5 flex flex-wrap justify-end gap-3 border-t border-zinc-200 pt-5 dark:border-zinc-800">
         <x-w-button label="Ver cajas" icon="list-bullet" flat :href="route('cash-registers.index')" wire:navigate />
-        @if ($openCashSession)
-            <x-w-button label="Cerrar caja" icon="lock-closed" negative wire:click="showCloseCashModal" />
-        @else
-            <x-w-button label="Abrir caja" icon="lock-open" primary wire:click="showOpenCashModal" :disabled="$cashRegisters->isEmpty() || $warehouseId === null" />
-        @endif
+        <p class="text-sm text-zinc-500">Abre y cierra turnos desde el detalle de la caja.</p>
     </div>
 
-    <x-w-modal-card title="Abrir caja" wire:model="openCashModal">
-        <div class="space-y-4">
-            <p class="text-sm leading-6 text-zinc-600 dark:text-zinc-400">Confirma la caja e indica el efectivo disponible al comenzar el turno.</p>
-            <x-w-select label="Caja" wire:model="cashRegisterId" option-label="name" option-value="id" :options="$cashRegisters" placeholder="Selecciona una caja" required />
-            <x-w-currency label="Fondo inicial" wire:model="openingAmount" prefix="$" thousands="," decimal="." precision="2" required />
-        </div>
-        <x-slot name="footer" class="flex justify-end gap-3">
-            <x-w-button flat label="Cancelar" wire:click="$set('openCashModal', false)" />
-            <x-w-button primary label="Abrir caja" wire:click="openCash" wire:loading.attr="disabled" wire:target="openCash" />
-        </x-slot>
-    </x-w-modal-card>
-
-    <x-w-modal-card title="Cerrar caja" wire:model="closeCashModal">
-        <div class="space-y-4">
-            <div class="rounded-xl bg-zinc-50 p-4 dark:bg-zinc-800/70">
-                <p class="text-sm text-zinc-500 dark:text-zinc-400">Efectivo esperado</p>
-                <p class="mt-1 text-xl font-bold tabular-nums text-zinc-950 dark:text-white">${{ number_format($expectedCash, 2) }}</p>
-            </div>
-            <x-w-currency label="Efectivo contado" wire:model="countedCash" prefix="$" thousands="," decimal="." precision="2" required />
-            <p class="text-sm text-zinc-500 dark:text-zinc-400">La diferencia se calculará y guardará automáticamente.</p>
-        </div>
-        <x-slot name="footer" class="flex justify-end gap-3">
-            <x-w-button flat label="Cancelar" wire:click="$set('closeCashModal', false)" />
-            <x-w-button negative label="Cerrar caja" wire:click="closeCash" wire:loading.attr="disabled" wire:target="closeCash" />
-        </x-slot>
-    </x-w-modal-card>
 </section>
