@@ -131,7 +131,7 @@ class Form extends Component
         $validated = $this->validate([
             'categoryId' => ['required', 'integer', 'exists:categories,id'],
             'supplierId' => ['nullable', 'integer', 'exists:suppliers,id'],
-            'name' => ['required', 'string', 'max:150'],
+            'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'sku' => ['nullable', 'string', 'max:50', Rule::unique('products', 'sku')->ignore($this->product?->id)],
             'barcode' => ['nullable', 'string', 'max:100', Rule::unique('products', 'barcode')->ignore($this->product?->id)],
