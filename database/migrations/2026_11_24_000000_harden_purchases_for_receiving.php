@@ -33,7 +33,18 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('inventories', function (Blueprint $table): void {
+            $table->dropForeign(['purchase_item_id']);
+        });
+
+        Schema::table('inventories', function (Blueprint $table): void {
             $table->dropUnique(['purchase_item_id']);
+        });
+
+        Schema::table('inventories', function (Blueprint $table): void {
+            $table->foreign('purchase_item_id')
+                ->references('id')
+                ->on('purchase_items')
+                ->nullOnDelete();
         });
 
         Schema::table('purchase_items', function (Blueprint $table): void {
@@ -42,8 +53,13 @@ return new class extends Migration
 
         Schema::table('purchases', function (Blueprint $table): void {
             $table->string('status', 25)->default('received')->change();
+            $table->dropForeign(['purchase_order_id']);
             $table->dropUnique(['purchase_order_id']);
             $table->dropUnique(['serie', 'correlative']);
+            $table->foreign('purchase_order_id')
+                ->references('id')
+                ->on('purchase_orders')
+                ->nullOnDelete();
             $table->dropConstrainedForeignId('confirmed_by');
             $table->dropColumn(['subtotal', 'tax_total', 'confirmed_at']);
         });
