@@ -20,7 +20,14 @@
         <x-w-button label="Volver" icon="arrow-left" flat :href="route('purchases.index')" wire:navigate />
     </div>
 
-    <form wire:submit="submit">
+    <form
+        x-data="posCart({
+            mode: 'purchase',
+            lines: @js($lines),
+            taxRate: {{ \App\Services\Purchases\PurchaseTotals::TAX_RATE }},
+        })"
+        @submit.prevent="submitForm()"
+    >
         <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
             {{-- PANEL IZQUIERDO: Catálogo de Productos estilo POS --}}
             <section class="lg:col-span-7 xl:col-span-8 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900">
@@ -36,46 +43,26 @@
                     </div>
 
                     <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <div class="sm:w-44">
-                            <label for="catalog-category" class="sr-only">Categoría</label>
-                            <select
+                        <div class="sm:w-48">
+                            <x-w-select
                                 id="catalog-category"
                                 wire:model.live="categoryId"
-                                class="w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 transition-colors focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:focus:border-zinc-500"
-                            >
-                                <option value="">Todas las categorías</option>
-                                @foreach ($categories as $category)
-                                    <option value="{{ $category->id }}">{{ $category->name }}</option>
-                                @endforeach
-                            </select>
+                                :options="$categories"
+                                option-label="name"
+                                option-value="id"
+                                placeholder="Todas las categorías"
+                            />
                         </div>
 
-                        <div class="relative flex-1 sm:w-64">
-                            <label for="catalog-search" class="sr-only">Buscar producto</label>
-                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 dark:text-zinc-500">
-                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-                                </svg>
-                            </div>
-                            <input
+                        <div class="flex-1 sm:w-64">
+                            <x-w-input
                                 id="catalog-search"
-                                type="text"
+                                type="search"
+                                icon="magnifying-glass"
+                                clearable
                                 wire:model.live.debounce.300ms="productSearch"
                                 placeholder="Buscar por nombre, SKU o código..."
-                                class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-8 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder-zinc-500 dark:focus:border-zinc-500"
                             />
-                            @if ($productSearch !== '')
-                                <button
-                                    type="button"
-                                    wire:click="$set('productSearch', '')"
-                                    aria-label="Limpiar búsqueda"
-                                    class="absolute inset-y-0 right-0 flex min-h-11 min-w-11 cursor-pointer items-center justify-center text-slate-400 transition-colors hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 dark:text-zinc-500 dark:hover:text-zinc-300"
-                                >
-                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                                    </svg>
-                                </button>
-                            @endif
                         </div>
                     </div>
                 </div>
@@ -101,11 +88,6 @@
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
                         @foreach ($catalogProducts as $product)
                             @php
-                                $cartLine = collect($lines)->firstWhere('product_id', $product->id);
-                                $inCart = $cartLine !== null;
-                                $cartQty = $inCart ? (float) ($cartLine['quantity'] ?? 0) : 0;
-                                $cartQtyLabel = rtrim(rtrim(number_format($cartQty, 3, '.', ''), '0'), '.');
-
                                 $stock = (float) ($product->total_stock ?? 0);
                                 $stockLabel = rtrim(rtrim(number_format($stock, 2, '.', ''), '0'), '.');
                                 $minStock = (float) ($product->min_stock ?? 0);
@@ -113,19 +95,29 @@
                                 $isOutOfStock = $stock <= 0;
                                 $isLowStock = ! $isOutOfStock && $minStock > 0 && $stock <= $minStock;
 
-                                $cardClasses = match (true) {
-                                    $inCart => 'border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600/20 dark:border-emerald-500 dark:bg-emerald-950/30 dark:ring-emerald-500/20',
+                                $baseCardClasses = match (true) {
                                     $isOutOfStock => 'border-sky-200 bg-sky-50/50 hover:border-sky-300 dark:border-sky-900/60 dark:bg-sky-950/20 dark:hover:border-sky-800',
                                     $isLowStock => 'border-amber-300 bg-amber-50/50 hover:border-amber-400 dark:border-amber-700/60 dark:bg-amber-950/20 dark:hover:border-amber-600',
                                     default => 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:hover:bg-zinc-800/70',
                                 };
+                                $productPayload = [
+                                    'id' => $product->id,
+                                    'supplier_id' => $product->supplier_id,
+                                    'name' => $product->name,
+                                    'unit_cost' => number_format((float) $product->cost, 2, '.', ''),
+                                    'piece_cost' => number_format((float) $product->cost, 2, '.', ''),
+                                    'package_cost' => $product->cost_package !== null ? number_format((float) $product->cost_package, 2, '.', '') : '',
+                                    'units_per_package' => (string) ($product->units_package ?? ''),
+                                    'apply_iva' => (bool) $product->apply_iva,
+                                ];
                             @endphp
 
                             <button
                                 type="button"
                                 wire:key="catalog-product-{{ $product->id }}"
-                                wire:click="selectProduct({{ $product->id }})"
-                                class="group flex min-h-[124px] cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 {{ $cardClasses }}"
+                                x-on:click="selectProduct({{ Js::from($productPayload) }})"
+                                x-bind:class="hasLine({{ $product->id }}) ? 'border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600/20 dark:border-emerald-500 dark:bg-emerald-950/30 dark:ring-emerald-500/20' : '{{ $baseCardClasses }}'"
+                                class="group flex min-h-[124px] cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                             >
                                 <div class="w-full space-y-2">
                                     {{-- Fila superior: SKU + Badge de stock --}}
@@ -172,20 +164,17 @@
                                         </span>
                                     </div>
 
-                                    @if ($inCart)
-                                        <span class="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold tabular-nums text-white dark:bg-emerald-600">
-                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                            </svg>
-                                            {{ $cartQtyLabel }}
-                                        </span>
-                                    @else
-                                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-slate-200 group-hover:text-slate-900 dark:bg-zinc-800 dark:text-zinc-300 dark:group-hover:bg-zinc-700 dark:group-hover:text-white">
-                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                                            </svg>
-                                        </span>
-                                    @endif
+                                    <span x-show="hasLine({{ $product->id }})" x-cloak class="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold tabular-nums text-white dark:bg-emerald-600">
+                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                                        </svg>
+                                        <span x-text="formatQty(lineQty({{ $product->id }}))"></span>
+                                    </span>
+                                    <span x-show="!hasLine({{ $product->id }})" class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-slate-200 group-hover:text-slate-900 dark:bg-zinc-800 dark:text-zinc-300 dark:group-hover:bg-zinc-700 dark:group-hover:text-white">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                                        </svg>
+                                    </span>
                                 </div>
                             </button>
                         @endforeach
@@ -209,13 +198,9 @@
                             Intenta con otro término de búsqueda o cambia la categoría.
                         </p>
                         @if ($productSearch !== '' || $categoryId)
-                            <button
-                                type="button"
-                                wire:click="$set('productSearch', ''); $set('categoryId', null)"
-                                class="mt-3 min-h-11 cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                            >
-                                Limpiar filtros
-                            </button>
+                            <div class="mt-3">
+                                <x-w-button outline sm label="Limpiar filtros" wire:click="$set('productSearch', ''); $set('categoryId', null)" />
+                            </div>
                         @endif
                     </div>
                 @endif
@@ -236,25 +221,28 @@
                                 Recepción de Compra
                             </h2>
                         </div>
-                        <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-700 dark:bg-zinc-700 dark:text-zinc-200" aria-live="polite">
-                            {{ count($lines) }} {{ count($lines) === 1 ? 'ítem' : 'ítems' }}
-                        </span>
+                        <span class="rounded-md bg-slate-200/80 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-700 dark:bg-zinc-700 dark:text-zinc-200" aria-live="polite" x-text="`${lines.length} ${lines.length === 1 ? 'ítem' : 'ítems'}`"></span>
                     </div>
 
                     {{-- Datos esenciales: Proveedor, Almacén, Fecha y Colapsable --}}
                     <div class="space-y-3 border-b border-slate-200 p-4 dark:border-zinc-700">
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                             <div>
-                                <x-w-select
-                                    label="Proveedor *"
-                                    wire:model.live="supplierId"
-                                    option-label="name"
-                                    option-value="id"
-                                    :async-data="route('api.catalogs.suppliers')"
-                                    placeholder="Selecciona proveedor"
-                                    searchable
-                                    required
-                                />
+                                <div x-bind:class="lines.length > 0 ? 'pointer-events-none opacity-60' : ''" x-bind:inert="lines.length > 0">
+                                    <x-w-select
+                                        label="Proveedor *"
+                                        wire:model.live="supplierId"
+                                        option-label="name"
+                                        option-value="id"
+                                        :async-data="route('api.catalogs.suppliers')"
+                                        placeholder="Selecciona proveedor"
+                                        searchable
+                                        required
+                                    />
+                                </div>
+                                <p x-show="lines.length > 0" x-cloak class="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+                                    Proveedor bloqueado mientras haya productos en la compra.
+                                </p>
                             </div>
                             <div>
                                 <x-w-select
@@ -304,24 +292,21 @@
                                 {{ $message }}
                             </div>
                         @enderror
+                        @if ($errors->has('lines.*'))
+                            <div class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+                                {{ $errors->first('lines.*') }}
+                            </div>
+                        @endif
 
-                        @forelse ($lines as $index => $line)
-                            @php
-                                $lineSubtotal = (float) ($line['quantity'] ?: 0) * (float) ($line['unit_cost'] ?: 0);
-                            @endphp
-                            <div
-                                wire:key="purchase-line-{{ $line['product_id'] }}"
-                                class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 transition-colors dark:border-zinc-700/80 dark:bg-zinc-800/50"
-                            >
+                        <template x-for="(line, index) in lines" :key="line.product_id">
+                            <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 transition-colors dark:border-zinc-700/80 dark:bg-zinc-800/50">
                                 {{-- Nombre + Eliminar --}}
                                 <div class="mb-2 flex items-start justify-between gap-2">
-                                    <p class="text-sm font-semibold leading-snug text-slate-900 dark:text-zinc-100">
-                                        {{ $line['name'] }}
-                                    </p>
+                                    <p class="text-sm font-semibold leading-snug text-slate-900 dark:text-zinc-100" x-text="line.name"></p>
                                     <button
                                         type="button"
-                                        wire:click="removeLine({{ $index }})"
-                                        aria-label="Quitar {{ $line['name'] }}"
+                                        x-on:click="removeLine(index)"
+                                        x-bind:aria-label="`Quitar ${line.name}`"
                                         class="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded text-rose-600 transition-colors hover:bg-rose-100 hover:text-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600 dark:text-rose-400 dark:hover:bg-rose-950/60 dark:hover:text-rose-300"
                                     >
                                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
@@ -334,98 +319,73 @@
                                 <div class="grid grid-cols-12 items-end gap-2">
                                     {{-- Unidad --}}
                                     <div class="col-span-4">
-                                        <label for="purchase-unit-{{ $index }}" class="mb-1 block text-xs font-medium text-slate-600 dark:text-zinc-400">Unidad</label>
-                                        <select
-                                            id="purchase-unit-{{ $index }}"
-                                            wire:model.live="lines.{{ $index }}.unit_type"
-                                            class="min-h-10 w-full cursor-pointer rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                                        >
-                                            <option value="piece">Pieza</option>
-                                            <option value="package" @disabled(empty($line['units_per_package']))>Caja</option>
-                                        </select>
+                                        <x-w-select
+                                            label="Unidad"
+                                            x-bind:id="`purchase-unit-${index}`"
+                                            x-model="line.unit_type"
+                                            x-on:selected="$nextTick(() => onUnitTypeChange(index))"
+                                            :options="[
+                                                ['label' => 'Pieza', 'value' => 'piece'],
+                                                ['label' => 'Caja', 'value' => 'package'],
+                                            ]"
+                                            option-label="label"
+                                            option-value="value"
+                                            :clearable="false"
+                                            :searchable="false"
+                                        />
                                     </div>
 
-                                    {{-- Cantidad con stepper --}}
+                                    {{-- Cantidad --}}
                                     <div class="col-span-4">
-                                        <label for="purchase-quantity-{{ $index }}" class="mb-1 block text-xs font-medium text-slate-600 dark:text-zinc-400">Cantidad</label>
-                                        <div class="flex min-h-10 items-center overflow-hidden rounded-md border border-slate-300 bg-white focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/20 dark:border-zinc-700 dark:bg-zinc-900">
-                                            <button
-                                                type="button"
-                                                wire:click="decrementLine({{ $index }})"
-                                                aria-label="Disminuir cantidad"
-                                                class="min-h-10 min-w-10 cursor-pointer text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                                            >
-                                                -
-                                            </button>
-                                            <input
-                                                id="purchase-quantity-{{ $index }}"
-                                                type="number"
-                                                step="any"
-                                                min="0.001"
-                                                wire:model.live.debounce.300ms="lines.{{ $index }}.quantity"
-                                                aria-describedby="purchase-quantity-error-{{ $index }}"
-                                                @error("lines.$index.quantity") aria-invalid="true" @enderror
-                                                class="min-w-0 flex-1 border-0 bg-transparent px-1 py-2 text-center text-sm font-medium tabular-nums text-slate-900 focus:outline-none focus:ring-0 dark:text-zinc-100"
-                                            />
-                                            <button
-                                                type="button"
-                                                wire:click="incrementLine({{ $index }})"
-                                                aria-label="Aumentar cantidad"
-                                                class="min-h-10 min-w-10 cursor-pointer text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                                            >
-                                                +
-                                            </button>
-                                        </div>
+                                        <x-w-number
+                                            label="Cantidad"
+                                            min="1"
+                                            step="1"
+                                            x-bind:id="`purchase-quantity-${index}`"
+                                            x-model="line.quantity"
+                                            x-effect="value = Number(line.quantity || 0)"
+                                            x-on:input="onQuantityInput(index)"
+                                        />
                                     </div>
 
                                     {{-- Costo unitario --}}
                                     <div class="col-span-4">
-                                        <label for="purchase-unit-cost-{{ $index }}" class="mb-1 block text-xs font-medium text-slate-600 dark:text-zinc-400">Costo unitario</label>
-                                        <div class="relative">
-                                            <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2 text-xs text-slate-400 dark:text-zinc-500">$</span>
-                                            <input
-                                                id="purchase-unit-cost-{{ $index }}"
-                                                type="number"
-                                                step="0.0001"
-                                                min="0"
-                                                wire:model.live.debounce.300ms="lines.{{ $index }}.unit_cost"
-                                                aria-describedby="purchase-unit-cost-error-{{ $index }}"
-                                                @error("lines.$index.unit_cost") aria-invalid="true" @enderror
-                                                class="min-h-10 w-full rounded-md border border-slate-300 bg-white py-1.5 pl-5 pr-1.5 text-right text-sm font-medium tabular-nums text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-                                            />
-                                        </div>
+                                        <x-w-input
+                                            label="Costo unitario"
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            prefix="$"
+                                            class="text-right tabular-nums"
+                                            x-bind:id="`purchase-unit-cost-${index}`"
+                                            x-model="line.unit_cost"
+                                        />
                                     </div>
                                 </div>
 
-                                {{-- Errores de línea + info de caja + subtotal --}}
+                                {{-- Info de caja + subtotal --}}
                                 <div class="mt-2 flex items-center justify-between text-xs">
                                     <div class="text-xs text-slate-600 dark:text-zinc-400">
-                                        @if (!empty($line['units_per_package']) && $line['unit_type'] === 'package')
-                                            <span>{{ number_format((float) $line['units_per_package'], 3) }} pzas/caja</span>
-                                        @endif
-                                        @error("lines.$index.quantity") <span id="purchase-quantity-error-{{ $index }}" class="block text-rose-600 dark:text-rose-400">{{ $message }}</span> @enderror
-                                        @error("lines.$index.unit_cost") <span id="purchase-unit-cost-error-{{ $index }}" class="block text-rose-600 dark:text-rose-400">{{ $message }}</span> @enderror
+                                        <span x-show="line.units_per_package && line.unit_type === 'package'" x-text="`${Number(line.units_per_package).toFixed(3)} pzas/caja`"></span>
                                     </div>
-                                    <span class="font-semibold tabular-nums text-slate-800 dark:text-zinc-200">
-                                        ${{ number_format($lineSubtotal, 2) }}
-                                    </span>
+                                    <span class="font-semibold tabular-nums text-slate-800 dark:text-zinc-200" x-text="`$${formatMoney(lineSubtotal(line))}`"></span>
                                 </div>
                             </div>
-                        @empty
-                            <div class="flex flex-col items-center justify-center py-10 text-center">
-                                <div class="mb-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500">
-                                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
-                                    </svg>
-                                </div>
-                                <p class="text-sm font-medium text-slate-600 dark:text-zinc-300">
-                                    Lista vacía
-                                </p>
-                                <p class="mt-0.5 max-w-[220px] text-xs text-slate-400 dark:text-zinc-500">
-                                    Selecciona productos del catálogo para comenzar la compra.
-                                </p>
+                        </template>
+
+                        <div x-show="lines.length === 0" class="flex flex-col items-center justify-center py-10 text-center">
+                            <div class="mb-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-zinc-800 dark:text-zinc-500">
+                                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
+                                </svg>
                             </div>
-                        @endforelse
+                            <p class="text-sm font-medium text-slate-600 dark:text-zinc-300">
+                                Lista vacía
+                            </p>
+                            <p class="mt-0.5 max-w-[220px] text-xs text-slate-400 dark:text-zinc-500">
+                                Selecciona productos del catálogo para comenzar la compra.
+                            </p>
+                        </div>
                     </div>
 
                     {{-- Resumen + Pago Modal Trigger + Acciones --}}
@@ -433,15 +393,15 @@
                         <dl class="space-y-1.5 text-sm" aria-live="polite">
                             <div class="flex items-center justify-between text-slate-600 dark:text-zinc-400">
                                 <dt>Subtotal</dt>
-                                <dd class="font-medium tabular-nums text-slate-800 dark:text-zinc-200">${{ number_format((float) $subtotal, 2) }}</dd>
+                                <dd class="font-medium tabular-nums text-slate-800 dark:text-zinc-200" x-text="`$${formatMoney(totals.subtotal)}`"></dd>
                             </div>
                             <div class="flex items-center justify-between text-slate-600 dark:text-zinc-400">
                                 <dt>IVA 16%</dt>
-                                <dd class="font-medium tabular-nums text-slate-800 dark:text-zinc-200">${{ number_format((float) $taxTotal, 2) }}</dd>
+                                <dd class="font-medium tabular-nums text-slate-800 dark:text-zinc-200" x-text="`$${formatMoney(totals.tax)}`"></dd>
                             </div>
                             <div class="flex items-center justify-between border-t border-slate-200 pt-2 text-lg font-bold text-slate-900 dark:border-zinc-700 dark:text-white">
                                 <dt>Total</dt>
-                                <dd class="text-xl tabular-nums">${{ number_format((float) $total, 2) }}</dd>
+                                <dd class="text-xl tabular-nums" x-text="`$${formatMoney(totals.total)}`"></dd>
                             </div>
                         </dl>
 
@@ -477,21 +437,14 @@
                             <p class="text-xs text-slate-600 dark:text-zinc-400">
                                 Guarda el borrador sin afectar inventario. La recepción se confirma desde el listado de compras.
                             </p>
-                            <button
+                            <x-w-button
                                 type="submit"
-                                wire:loading.attr="disabled"
-                                wire:target="submit"
-                                class="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                                <svg wire:loading.remove wire:target="submit" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                </svg>
-                                <svg wire:loading wire:target="submit" class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                                </svg>
-                                <span>Guardar borrador</span>
-                            </button>
+                                positive
+                                icon="check"
+                                class="w-full"
+                                x-bind:disabled="submitting"
+                                label="Guardar borrador"
+                            />
 
                             <x-w-button label="Cancelar" flat class="w-full" :href="route('purchases.index')" wire:navigate />
                         </div>
@@ -518,22 +471,19 @@
             />
 
             <div>
-                <label for="payment-cash-session" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Sesión de caja
-                </label>
-                <select
+                <x-w-select
                     id="payment-cash-session"
+                    label="Sesión de caja"
                     wire:model="cashSessionId"
-                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
-                >
-                    <option value="">Selecciona una sesión</option>
-                    @foreach ($cashSessions as $session)
-                        <option value="{{ $session->id }}">
-                            {{ $session->cashRegister->name }} · {{ $session->business_date->format('d/m/Y') }}
-                        </option>
-                    @endforeach
-                </select>
-                @error('cashSessionId') <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
+                    :options="$cashSessions->map(fn ($session) => [
+                        'id' => $session->id,
+                        'name' => $session->cashRegister->name.' · '.$session->business_date->format('d/m/Y'),
+                    ])->values()"
+                    option-label="name"
+                    option-value="id"
+                    placeholder="Selecciona una sesión"
+                    :searchable="false"
+                />
             </div>
 
             <x-w-input

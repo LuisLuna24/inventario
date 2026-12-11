@@ -4,6 +4,7 @@ namespace App\Livewire\Modules\InventoryAdjustments;
 
 use App\Models\Category;
 use App\Models\InventoryAdjustment;
+use App\Models\InventoryAdjustmentType;
 use App\Models\Product;
 use App\Models\StockBalance;
 use App\Models\User;
@@ -25,9 +26,9 @@ class Form extends Component
 
     public int|string|null $warehouseId = null;
 
-    public string $adjustmentType = InventoryAdjustment::TYPE_COUNT;
+    public ?string $adjustmentType = InventoryAdjustment::TYPE_COUNT;
 
-    public string $direction = 'count';
+    public ?string $direction = 'count';
 
     public string $reason = '';
 
@@ -43,6 +44,16 @@ class Form extends Component
         $this->warehouseId = Auth::user()?->warehouse_id;
 
         abort_if($this->warehouseId === null, 403, 'Necesitas un almacén asignado para registrar ajustes.');
+        if (! array_key_exists((string) $this->adjustmentType, InventoryAdjustment::typeOptionsForDirection((string) $this->direction))) {
+            foreach (InventoryAdjustment::directionOptions() as $direction => $label) {
+                $firstType = array_key_first(InventoryAdjustment::typeOptionsForDirection($direction));
+                if ($firstType !== null) {
+                    $this->direction = $direction;
+                    $this->adjustmentType = $firstType;
+                    break;
+                }
+            }
+        }
     }
 
     public function updatedProductSearch(): void
@@ -59,17 +70,22 @@ class Form extends Component
     {
         foreach ($this->lines as $index => $line) {
             $before = (float) ($line['quantity_before'] ?? 0);
-            $this->lines[$index]['quantity_after'] = match ($this->adjustmentType) {
-                InventoryAdjustment::TYPE_INCREASE => (string) round($before + 1, 3),
-                InventoryAdjustment::TYPE_DECREASE => (string) round(max($before - 1, 0), 3),
-                default => (string) round($before, 3),
-            };
+            $this->lines[$index]['quantity_after'] = (string) round($this->suggestedQuantity($before), 3);
         }
     }
 
     public function updatedDirection(): void
     {
-        $this->adjustmentType = array_key_first(InventoryAdjustment::typeOptionsForDirection($this->direction)) ?? '';
+        if (blank($this->direction)) {
+            $this->direction = null;
+            $this->adjustmentType = null;
+            $this->resetValidation();
+            $this->updatedAdjustmentType();
+
+            return;
+        }
+
+        $this->adjustmentType = array_key_first(InventoryAdjustment::typeOptionsForDirection($this->direction)) ?? null;
         $this->resetValidation();
         $this->updatedAdjustmentType();
     }
@@ -77,7 +93,7 @@ class Form extends Component
     public function selectProduct(int $productId): void
     {
         $existingIndex = collect($this->lines)->search(
-            fn (array $line): bool => (int) ($line['product_id'] ?? 0) === $productId,
+            fn(array $line): bool => (int) ($line['product_id'] ?? 0) === $productId,
         );
 
         if ($existingIndex !== false) {
@@ -93,16 +109,12 @@ class Form extends Component
             ->where('product_id', $product->id)
             ->first();
         $before = $balance instanceof StockBalance ? round((float) $balance->physical_quantity, 3) : 0.0;
-        $after = match ($this->adjustmentType) {
-            InventoryAdjustment::TYPE_INCREASE => $before + 1,
-            InventoryAdjustment::TYPE_DECREASE => max($before - 1, 0),
-            default => $before,
-        };
+        $after = $this->suggestedQuantity($before);
 
         $this->lines[] = [
             'product_id' => $product->id,
             'name' => $product->name,
-            'sku' => $product->sku ?: ($product->barcode ?: '#'.$product->id),
+            'sku' => $product->sku ?: ($product->barcode ?: '#' . $product->id),
             'quantity_before' => (string) $before,
             'quantity_after' => (string) round($after, 3),
             'unit_cost' => (string) $product->cost,
@@ -135,10 +147,14 @@ class Form extends Component
     {
         $search = trim($this->productSearch);
         $warehouseId = (int) $this->warehouseId;
+        $user = Auth::user();
+        $user?->loadMissing('warehouse:id,name');
+
         $catalogProducts = Product::query()
+            ->select(['id', 'name', 'sku', 'barcode', 'min_stock', 'cost'])
             ->where('is_active', true)
-            ->withSum(['stockBalances as physical_stock' => fn ($query) => $query->where('warehouse_id', $warehouseId)], 'physical_quantity')
-            ->withSum(['stockBalances as reserved_stock' => fn ($query) => $query->where('warehouse_id', $warehouseId)], 'reserved_quantity')
+            ->withSum(['stockBalances as physical_stock' => fn($query) => $query->where('warehouse_id', $warehouseId)], 'physical_quantity')
+            ->withSum(['stockBalances as reserved_stock' => fn($query) => $query->where('warehouse_id', $warehouseId)], 'reserved_quantity')
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($subQuery) use ($search): void {
                     $subQuery->where('name', 'like', "%{$search}%")
@@ -146,16 +162,35 @@ class Form extends Component
                         ->orWhere('barcode', 'like', "%{$search}%");
                 });
             })
-            ->when($this->categoryId !== null && $this->categoryId !== '', fn ($query) => $query->where('category_id', $this->categoryId))
+            ->when($this->categoryId !== null && $this->categoryId !== '', fn($query) => $query->where('category_id', $this->categoryId))
             ->orderBy('name')
             ->paginate(16, ['*'], 'productsPage');
+
+        $activeTypes = InventoryAdjustmentType::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['code', 'direction', 'name']);
+
+        $typeOptionsByDirection = $activeTypes
+            ->groupBy('direction')
+            ->map(fn($types): array => $types->map(fn(InventoryAdjustmentType $type): array => [
+                'code' => $type->code,
+                'name' => $type->name,
+            ])->values()->all())
+            ->all();
+
+        $typeOptions = filled($this->direction)
+            ? $activeTypes->where('direction', $this->direction)->pluck('name', 'code')->all()
+            : [];
 
         return view('livewire.modules.inventory-adjustments.form', [
             'catalogProducts' => $catalogProducts,
             'categories' => Category::query()->orderBy('name')->get(['id', 'name']),
-            'warehouse' => Auth::user()?->warehouse,
+            'warehouse' => $user?->warehouse,
             'directionOptions' => InventoryAdjustment::directionOptions(),
-            'typeOptions' => InventoryAdjustment::typeOptionsForDirection($this->direction),
+            'typeOptions' => $typeOptions,
+            'typeOptionsByDirection' => $typeOptionsByDirection,
             'summary' => $this->summary(),
         ]);
     }
@@ -165,7 +200,7 @@ class Form extends Component
         $validated = $this->validate([
             'warehouseId' => ['required', 'integer'],
             'direction' => ['required', Rule::in(array_keys(InventoryAdjustment::directionOptions()))],
-            'adjustmentType' => ['required', Rule::in(array_keys(InventoryAdjustment::typeOptionsForDirection($this->direction)))],
+            'adjustmentType' => ['required', Rule::in(array_keys(InventoryAdjustment::typeOptionsForDirection((string) $this->direction)))],
             'reason' => ['required', 'string', 'min:5', 'max:255'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
@@ -197,33 +232,57 @@ class Form extends Component
                     'created_by' => $user->id,
                 ]);
 
+                /** @var list<array{product_id: int|string, quantity_after: numeric-string|int|float}> $validatedLines */
+                $validatedLines = $validated['lines'];
+                $productIds = array_values(array_unique(array_map(
+                    fn(array $line): int => (int) $line['product_id'],
+                    $validatedLines,
+                )));
+
+                $products = Product::query()
+                    ->whereIn('id', $productIds)
+                    ->where('is_active', true)
+                    ->get()
+                    ->keyBy('id');
+
+                $balances = StockBalance::query()
+                    ->where('warehouse_id', $user->warehouse_id)
+                    ->whereIn('product_id', $productIds)
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('product_id');
+
+                $typeDirection = InventoryAdjustmentType::query()
+                    ->where('code', $validated['adjustmentType'])
+                    ->value('direction');
+
+                $itemsToCreate = [];
+
                 foreach ($validated['lines'] as $index => $line) {
-                    $product = Product::query()->whereKey($line['product_id'])->where('is_active', true)->first();
+                    $product = $products->get((int) $line['product_id']);
 
                     if ($product === null) {
                         throw ValidationException::withMessages(["lines.{$index}.product_id" => 'El producto ya no está disponible.']);
                     }
 
-                    $balance = StockBalance::query()
-                        ->where('warehouse_id', $user->warehouse_id)
-                        ->where('product_id', $product->id)
-                        ->lockForUpdate()
-                        ->first();
+                    $balance = $balances->get($product->id);
                     $before = $balance instanceof StockBalance ? round((float) $balance->physical_quantity, 3) : 0.0;
                     $after = round((float) $line['quantity_after'], 3);
                     $difference = round($after - $before, 3);
 
                     $reserved = $balance instanceof StockBalance ? (float) $balance->reserved_quantity : 0.0;
-                    $this->validateLine($index, $product, $validated['adjustmentType'], $difference, $after, $reserved);
+                    $this->validateLine($index, $product, $typeDirection, $difference, $after, $reserved);
 
-                    $adjustment->items()->create([
+                    $itemsToCreate[] = [
                         'product_id' => $product->id,
                         'quantity_before' => $before,
                         'quantity_after' => $after,
                         'quantity_difference' => $difference,
                         'unit_cost' => $product->cost,
-                    ]);
+                    ];
                 }
+
+                $adjustment->items()->createMany($itemsToCreate);
 
                 return $adjustment;
             }, 3);
@@ -252,23 +311,32 @@ class Form extends Component
         }
     }
 
-    private function validateLine(int $index, Product $product, string $type, float $difference, float $after, float $reserved): void
+    private function validateLine(int $index, Product $product, ?string $direction, float $difference, float $after, float $reserved): void
     {
         if ($difference === 0.0) {
             throw ValidationException::withMessages(["lines.{$index}.quantity_after" => "{$product->name} no tiene diferencia de inventario."]);
         }
 
-        if ($type === InventoryAdjustment::TYPE_INCREASE && $difference < 0) {
+        if ($direction === 'entry' && $difference < 0) {
             throw ValidationException::withMessages(["lines.{$index}.quantity_after" => 'En una entrada, la nueva cantidad debe ser mayor que la actual.']);
         }
 
-        if ($type === InventoryAdjustment::TYPE_DECREASE && $difference > 0) {
+        if ($direction === 'exit' && $difference > 0) {
             throw ValidationException::withMessages(["lines.{$index}.quantity_after" => 'En una salida, la nueva cantidad debe ser menor que la actual.']);
         }
 
         if ($after < round($reserved, 3)) {
             throw ValidationException::withMessages(["lines.{$index}.quantity_after" => 'La cantidad física no puede quedar por debajo de la cantidad reservada.']);
         }
+    }
+
+    private function suggestedQuantity(float $before): float
+    {
+        return match ($this->direction) {
+            'entry' => $before + 1,
+            'exit' => max($before - 1, 0),
+            default => $before,
+        };
     }
 
     /** @return array{products: int, entries: float, exits: float, impact: float} */

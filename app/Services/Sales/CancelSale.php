@@ -9,6 +9,8 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockBalance;
 use App\Models\User;
+use App\Services\Cash\CashAccess;
+use App\Services\Cash\CashAudit;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 
@@ -18,14 +20,19 @@ class CancelSale
     {
         DB::transaction(function () use ($sale, $user): void {
             $sale = Sale::query()->lockForUpdate()->with(['items', 'payments.cashMovement'])->findOrFail($sale->id);
-            if ($sale->status !== Sale::STATUS_COMPLETED) throw new DomainException('Solo se pueden cancelar ventas completadas.');
-            if ($sale->returns()->exists()) throw new DomainException('No se puede cancelar una venta que ya tiene devoluciones registradas.');
+            if ($sale->status !== Sale::STATUS_COMPLETED) {
+                throw new DomainException('Solo se pueden cancelar ventas completadas.');
+            }
+            if ($sale->returns()->exists()) {
+                throw new DomainException('No se puede cancelar una venta que ya tiene devoluciones registradas.');
+            }
             $cashSessionIds = $sale->payments->pluck('cashMovement.cash_session_id')->filter()->unique();
             foreach ($cashSessionIds as $sessionId) {
                 $session = CashSession::query()->lockForUpdate()->findOrFail($sessionId);
                 if ($session->status !== 'open') {
                     throw new DomainException('El turno del cobro en efectivo ya cerró. Registra el reembolso en un flujo posterior.');
                 }
+                app(CashAccess::class)->requireResponsible($session, $user);
             }
 
             foreach ($sale->items as $item) {
@@ -45,8 +52,11 @@ class CancelSale
 
             foreach ($sale->payments as $payment) {
                 $original = $payment->cashMovement;
-                if ($original === null || CashMovement::query()->where('reversal_of_id', $original->id)->exists()) continue;
+                if ($original === null || CashMovement::query()->where('reversal_of_id', $original->id)->exists()) {
+                    continue;
+                }
                 CashMovement::create(['cash_session_id' => $original->cash_session_id, 'reversal_of_id' => $original->id, 'direction' => 'out', 'movement_type' => 'sale_cancellation', 'amount' => $payment->amount, 'approval_status' => 'approved', 'created_by' => $user->id, 'occurred_at' => now(), 'description' => 'Reverso de cobro '.$sale->folio]);
+                app(CashAudit::class)->record('cash.sale_cancelled', CashSession::findOrFail($original->cash_session_id), $user, ['sale_id' => $sale->id, 'amount' => $payment->amount]);
             }
             $sale->update(['status' => Sale::STATUS_CANCELLED]);
         }, 3);

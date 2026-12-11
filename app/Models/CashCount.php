@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['cash_session_id', 'counted_by', 'counted_at', 'denomination', 'quantity', 'subtotal'])]
+#[Fillable(['cash_session_id', 'counted_by', 'counted_at', 'count_type', 'denomination', 'quantity', 'subtotal'])]
 class CashCount extends Model
 {
     public $timestamps = false;

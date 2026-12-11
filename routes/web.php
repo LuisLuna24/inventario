@@ -37,6 +37,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // 5. PURCHASES
     Route::resource('purchases', PurchaseController::class)->only(['index', 'create', 'edit', 'show']);
     Route::resource('inventory-adjustments', InventoryAdjustmentController::class)->only(['index', 'create', 'show']);
+    Route::view('inventory-adjustment-types', 'modules.inventory-adjustments.types')->name('inventory-adjustment-types.index');
 
     // 6. QUOTES AND SALES
     Route::resource('quotes', QuoteController::class)->only(['index', 'create', 'edit', 'show']);

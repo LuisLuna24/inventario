@@ -13,6 +13,7 @@ use App\Models\Quote;
 use App\Models\Sale;
 use App\Models\StockBalance;
 use App\Models\User;
+use App\Services\Cash\CashAudit;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -51,7 +52,7 @@ class Form extends Component
     public function mount(?Quote $quote = null): void
     {
         abort_unless(Auth::user()?->warehouse_id, 403, 'Tu usuario no tiene un almacén asignado.');
-        $openSessions = CashSession::query()->where('status', 'open')
+        $openSessions = CashSession::query()->where('status', 'open')->where('responsible_user_id', Auth::id())
             ->whereHas('cashRegister', fn ($query) => $query->where('warehouse_id', Auth::user()->warehouse_id))
             ->pluck('id');
         if ($openSessions->count() === 1) {
@@ -64,7 +65,7 @@ class Form extends Component
         $quote->load('items.product');
         $this->quoteId = $quote->id;
         $this->customerId = $quote->customer_id;
-        $this->lines = $quote->items->map(fn ($item): array => ['product_id' => $item->product_id, 'name' => $item->product->name, 'quantity' => (string) $item->quantity, 'unit_price' => (string) $item->unit_price, 'apply_iva' => (bool) $item->product->apply_iva])->values()->all();
+        $this->lines = $this->mapQuoteLines($quote);
         $this->recalculate();
     }
 
@@ -96,8 +97,9 @@ class Form extends Component
         $quote = Quote::query()->with('items.product')->where('warehouse_id', Auth::user()->warehouse_id)->where('status', Quote::STATUS_PENDING)->findOrFail($value);
         abort_if($quote->isExpired(), 409, 'El presupuesto ya venció.');
         $this->customerId = $quote->customer_id;
-        $this->lines = $quote->items->map(fn ($item): array => ['product_id' => $item->product_id, 'name' => $item->product->name, 'quantity' => (string) $item->quantity, 'unit_price' => (string) $item->unit_price, 'apply_iva' => (bool) $item->product->apply_iva])->values()->all();
+        $this->lines = $this->mapQuoteLines($quote);
         $this->recalculate();
+        $this->dispatch('pos-lines-synced', lines: $this->lines);
     }
 
     public function updatedProductSearch(): void
@@ -196,6 +198,7 @@ class Form extends Component
             $session = $this->cashSessionId
                 ? CashSession::query()->whereKey($this->cashSessionId)->where('status', 'open')
                     ->whereHas('cashRegister', fn ($q) => $q->where('warehouse_id', $user->warehouse_id))
+                    ->where('responsible_user_id', $user->id)
                     ->lockForUpdate()->first()
                 : null;
             $products = Product::query()->whereIn('id', collect($data['lines'])->pluck('product_id'))->lockForUpdate()->get()->keyBy('id');
@@ -238,6 +241,9 @@ class Form extends Component
             if ($methods->contains(fn (PaymentMethod $method): bool => $method->is_cash) && $session === null) {
                 throw ValidationException::withMessages(['cashSessionId' => 'Selecciona una sesión abierta de tu almacén para recibir efectivo.']);
             }
+            if ($methods->contains(fn (PaymentMethod $method): bool => $method->is_cash) && ! $user->can('sell', $session)) {
+                throw ValidationException::withMessages(['cashSessionId' => 'No eres responsable del turno seleccionado.']);
+            }
             foreach ($data['payments'] as $index => $paymentData) {
                 $method = $methods->get((int) $paymentData['payment_method_id']);
 
@@ -268,9 +274,10 @@ class Form extends Component
             }
             foreach ($data['payments'] as $paymentData) {
                 $isCash = $methods->get((int) $paymentData['payment_method_id'])->is_cash;
-                $payment = $sale->payments()->create(['cash_session_id' => $isCash ? $session?->id : null, 'payment_method_id' => $paymentData['payment_method_id'], 'payment_kind' => 'new_payment', 'amount' => $paymentData['amount'], 'received_at' => now(), 'received_by' => $user->id, 'reference' => $paymentData['reference'] ?: null]);
+                $payment = $sale->payments()->create(['cash_session_id' => $isCash ? $session?->id : null, 'payment_method_id' => $paymentData['payment_method_id'], 'payment_kind' => 'new_payment', 'amount' => $paymentData['amount'], 'cash_received' => $isCash ? round((float) $paymentData['cash_received'], 2) : null, 'change_amount' => $isCash ? round((float) $paymentData['cash_received'] - (float) $paymentData['amount'], 2) : null, 'received_at' => now(), 'received_by' => $user->id, 'reference' => $paymentData['reference'] ?: null]);
                 if ($isCash) {
                     CashMovement::create(['cash_session_id' => $session->id, 'sale_payment_id' => $payment->id, 'direction' => 'in', 'movement_type' => 'sale_payment', 'amount' => $paymentData['amount'], 'approval_status' => 'approved', 'created_by' => $user->id, 'occurred_at' => now(), 'description' => 'Pago de venta '.$sale->serie.'-'.$sale->correlative]);
+                    app(CashAudit::class)->record('cash.sale_payment', $session, $user, ['sale_id' => $sale->id, 'payment_id' => $payment->id, 'amount' => $paymentData['amount'], 'cash_received' => $payment->cash_received, 'change' => $payment->change_amount]);
                 }
             }
             if ($quote) {
@@ -290,7 +297,7 @@ class Form extends Component
         $products = Product::query()->where('is_active', true)->withSum(['stockBalances as physical_stock' => fn ($q) => $q->where('warehouse_id', $user->warehouse_id)], 'physical_quantity')->withSum(['stockBalances as reserved_stock' => fn ($q) => $q->where('warehouse_id', $user->warehouse_id)], 'reserved_quantity')
             ->when($search !== '', fn ($q) => $q->where(fn ($s) => $s->where('name', 'like', "%$search%")->orWhere('sku', 'like', "%$search%")->orWhere('barcode', 'like', "%$search%")))
             ->when($this->categoryId, fn ($q) => $q->where('category_id', $this->categoryId))->orderBy('name')->paginate(16, ['*'], 'productsPage');
-        $cashSessions = CashSession::query()->with('cashRegister')->where('status', 'open')->whereHas('cashRegister', fn ($q) => $q->where('warehouse_id', $user->warehouse_id))->get();
+        $cashSessions = CashSession::query()->with(['cashRegister', 'responsibleUser'])->where('status', 'open')->where('responsible_user_id', $user->id)->whereHas('cashRegister', fn ($q) => $q->where('warehouse_id', $user->warehouse_id))->get();
 
         $methods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
 
@@ -335,5 +342,30 @@ class Form extends Component
             $first = is_numeric($this->payments[0]['amount'] ?? null) ? (float) $this->payments[0]['amount'] : 0;
             $this->payments[1]['amount'] = number_format(max((float) $this->total - $first, 0), 2, '.', '');
         }
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function mapQuoteLines(Quote $quote): array
+    {
+        $warehouseId = Auth::user()->warehouse_id;
+        $balances = StockBalance::query()
+            ->where('warehouse_id', $warehouseId)
+            ->whereIn('product_id', $quote->items->pluck('product_id'))
+            ->get()
+            ->keyBy('product_id');
+
+        return $quote->items->map(function ($item) use ($balances): array {
+            $balance = $balances->get($item->product_id);
+            $maxStock = $balance ? max((float) $balance->physical_quantity - (float) $balance->reserved_quantity, 0) : 0;
+
+            return [
+                'product_id' => $item->product_id,
+                'name' => $item->product->name,
+                'quantity' => (string) $item->quantity,
+                'unit_price' => (string) $item->unit_price,
+                'apply_iva' => (bool) $item->product->apply_iva,
+                'max_stock' => $maxStock,
+            ];
+        })->values()->all();
     }
 }

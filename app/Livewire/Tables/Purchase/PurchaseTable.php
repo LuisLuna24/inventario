@@ -46,14 +46,14 @@ final class PurchaseTable extends PowerGridComponent
     {
         return PowerGrid::fields()
             ->add('id')
-            ->add('folio', fn (Purchase $purchase): string => $purchase->folio)
+            ->add('folio', fn(Purchase $purchase): string => $purchase->folio)
             ->add('supplier_id')
-            ->add('supplier_name', fn (Purchase $purchase): string => $purchase->supplier->name)
+            ->add('supplier_name', fn(Purchase $purchase): string => $purchase->supplier->name)
             ->add('date')
-            ->add('date_formatted', fn (Purchase $purchase): string => $purchase->date->format('d/m/Y'))
-            ->add('total_formatted', fn (Purchase $purchase): string => '$'.number_format((float) $purchase->total, 2))
+            ->add('date_formatted', fn(Purchase $purchase): string => $purchase->date->format('d/m/Y'))
+            ->add('total_formatted', fn(Purchase $purchase): string => '$' . number_format((float) $purchase->total, 2))
             ->add('status')
-            ->add('status_label', fn (Purchase $purchase): string => $purchase->isDraft() ? 'Borrador' : 'Recibida');
+            ->add('status_label', fn(Purchase $purchase): string => $purchase->isDraft() ? 'Borrador' : 'Recibida');
     }
 
     public function columns(): array
@@ -65,24 +65,6 @@ final class PurchaseTable extends PowerGridComponent
             Column::make('Total', 'total_formatted', 'total')->sortable(),
             Column::make('Estado', 'status_label', 'status')->sortable(),
             Column::action('Acciones'),
-        ];
-    }
-
-    public function filters(): array
-    {
-        return [
-            Filter::select('supplier_id', 'supplier_id')
-                ->dataSource(Supplier::query()->orderBy('name')->get(['id', 'name']))
-                ->optionValue('id')
-                ->optionLabel('name'),
-            Filter::select('status', 'status')
-                ->dataSource(collect([
-                    ['id' => Purchase::STATUS_DRAFT, 'name' => 'Borrador'],
-                    ['id' => Purchase::STATUS_RECEIVED, 'name' => 'Recibida'],
-                ]))
-                ->optionValue('id')
-                ->optionLabel('name'),
-            Filter::datepicker('date', 'date'),
         ];
     }
 

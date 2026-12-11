@@ -48,13 +48,13 @@ final class QuoteTable extends PowerGridComponent
     {
         return PowerGrid::fields()
             ->add('id')
-            ->add('folio', fn (Quote $quote): string => $quote->folio)
-            ->add('customer_name', fn (Quote $quote): string => $quote->customer?->name ?? 'Público en general')
-            ->add('date_formatted', fn (Quote $quote): string => $quote->date->format('d/m/Y'))
-            ->add('expires_formatted', fn (Quote $quote): string => $quote->expires_at?->format('d/m/Y') ?? '-')
-            ->add('total_formatted', fn (Quote $quote): string => '$'.number_format((float) $quote->total, 2))
+            ->add('folio', fn(Quote $quote): string => $quote->folio)
+            ->add('customer_name', fn(Quote $quote): string => $quote->customer?->name ?? 'Público en general')
+            ->add('date_formatted', fn(Quote $quote): string => $quote->date->format('d/m/Y'))
+            ->add('expires_formatted', fn(Quote $quote): string => $quote->expires_at?->format('d/m/Y') ?? '-')
+            ->add('total_formatted', fn(Quote $quote): string => '$' . number_format((float) $quote->total, 2))
             ->add('display_status')
-            ->add('status_label', fn (Quote $quote): string => match ($quote->display_status) {
+            ->add('status_label', fn(Quote $quote): string => match ($quote->display_status) {
                 Quote::STATUS_CONVERTED => 'Convertido',
                 Quote::STATUS_CANCELLED => 'Cancelado',
                 'expired' => 'Vencido',
@@ -72,25 +72,6 @@ final class QuoteTable extends PowerGridComponent
             Column::make('Total', 'total_formatted', 'total')->sortable(),
             Column::make('Estado', 'status_label', 'display_status')->sortable(),
             Column::action('Acciones'),
-        ];
-    }
-
-    public function filters(): array
-    {
-        return [
-            Filter::select('display_status', 'display_status')->dataSource(collect([
-                ['id' => Quote::STATUS_PENDING, 'name' => 'Pendiente'],
-                ['id' => 'expired', 'name' => 'Vencido'],
-                ['id' => Quote::STATUS_CONVERTED, 'name' => 'Convertido'],
-                ['id' => Quote::STATUS_CANCELLED, 'name' => 'Cancelado'],
-            ]))->optionValue('id')->optionLabel('name')->builder(function (Builder $query, mixed $value): void {
-                match ($value) {
-                    'expired' => $query->where('status', Quote::STATUS_PENDING)->where('expires_at', '<', now()),
-                    Quote::STATUS_PENDING => $query->where('status', Quote::STATUS_PENDING)->where('expires_at', '>=', now()),
-                    default => $query->where('status', $value),
-                };
-            }),
-            Filter::datepicker('date', 'date'),
         ];
     }
 

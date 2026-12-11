@@ -10,6 +10,7 @@ use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\PurchasePayment;
 use App\Models\User;
+use App\Services\Cash\CashAudit;
 use App\Services\Purchases\PurchaseTotals;
 use DomainException;
 use Flux\Flux;
@@ -32,7 +33,6 @@ class Form extends Component
     public int|string|null $supplierId = null;
 
     public int|string|null $warehouseId = null;
-
 
     public string $date = '';
 
@@ -80,13 +80,15 @@ class Form extends Component
         $this->observation = $purchase->observation ?? '';
         $this->lines = $purchase->items->map(fn (PurchaseItem $item): array => [
             'product_id' => $item->product_id,
+            'supplier_id' => $item->product->supplier_id,
             'name' => $item->product->name,
             'unit_type' => $item->unit_type,
             'quantity' => (string) $item->quantity,
-            'unit_cost' => (string) $item->unit_cost,
-            'piece_cost' => (string) $item->product->cost,
-            'package_cost' => (string) ($item->product->cost_package ?? ''),
+            'unit_cost' => number_format((float) $item->unit_cost, 2, '.', ''),
+            'piece_cost' => number_format((float) $item->product->cost, 2, '.', ''),
+            'package_cost' => $item->product->cost_package !== null ? number_format((float) $item->product->cost_package, 2, '.', '') : '',
             'units_per_package' => (string) ($item->product->units_package ?? ''),
+            'apply_iva' => (bool) $item->product->apply_iva,
         ])->values()->all();
 
         $payment = $purchase->payments->first();
@@ -113,10 +115,10 @@ class Form extends Component
                     $units = (float) ($line['units_per_package'] ?? 0);
                     $pieceCost = (float) ($line['piece_cost'] ?? 0);
                     $this->lines[$index]['unit_cost'] = $packageCost !== ''
-                        ? (string) $packageCost
-                        : number_format($pieceCost * $units, 4, '.', '');
+                        ? number_format((float) $packageCost, 2, '.', '')
+                        : number_format($pieceCost * $units, 2, '.', '');
                 } else {
-                    $this->lines[$index]['unit_cost'] = (string) ($line['piece_cost'] ?? '0');
+                    $this->lines[$index]['unit_cost'] = number_format((float) ($line['piece_cost'] ?? 0), 2, '.', '');
                 }
             }
         }
@@ -140,19 +142,30 @@ class Form extends Component
             return;
         }
 
+        if ($this->supplierId === null && $product->supplier_id !== null) {
+            $this->supplierId = $product->supplier_id;
+        }
+
         $this->lines[] = [
             'product_id' => $product->id,
+            'supplier_id' => $product->supplier_id,
             'name' => $product->name,
             'unit_type' => PurchaseItem::UNIT_PIECE,
             'quantity' => '1',
-            'unit_cost' => (string) $product->cost,
-            'piece_cost' => (string) $product->cost,
-            'package_cost' => (string) ($product->cost_package ?? ''),
+            'unit_cost' => number_format((float) $product->cost, 2, '.', ''),
+            'piece_cost' => number_format((float) $product->cost, 2, '.', ''),
+            'package_cost' => $product->cost_package !== null ? number_format((float) $product->cost_package, 2, '.', '') : '',
             'units_per_package' => (string) ($product->units_package ?? ''),
+            'apply_iva' => (bool) $product->apply_iva,
         ];
         $this->productToAdd = null;
         $this->resetErrorBag('productToAdd');
         $this->recalculatePreview();
+    }
+
+    public function updatedSupplierId(): void
+    {
+        $this->resetPage('productsPage');
     }
 
     public function updatedProductSearch(): void
@@ -179,15 +192,21 @@ class Form extends Component
 
         $product = Product::query()->findOrFail($productId);
 
+        if ($this->supplierId === null && $product->supplier_id !== null) {
+            $this->supplierId = $product->supplier_id;
+        }
+
         $this->lines[] = [
             'product_id' => $product->id,
+            'supplier_id' => $product->supplier_id,
             'name' => $product->name,
             'unit_type' => PurchaseItem::UNIT_PIECE,
             'quantity' => '1',
-            'unit_cost' => (string) $product->cost,
-            'piece_cost' => (string) $product->cost,
-            'package_cost' => (string) ($product->cost_package ?? ''),
+            'unit_cost' => number_format((float) $product->cost, 2, '.', ''),
+            'piece_cost' => number_format((float) $product->cost, 2, '.', ''),
+            'package_cost' => $product->cost_package !== null ? number_format((float) $product->cost_package, 2, '.', '') : '',
             'units_per_package' => (string) ($product->units_package ?? ''),
+            'apply_iva' => (bool) $product->apply_iva,
         ];
         $this->resetErrorBag('lines');
         $this->recalculatePreview();
@@ -267,6 +286,19 @@ class Form extends Component
         ]);
 
         try {
+            $productIds = collect($validated['lines'])->pluck('product_id')->all();
+            $mismatchedSupplier = Product::query()
+                ->whereIn('id', $productIds)
+                ->whereNotNull('supplier_id')
+                ->where('supplier_id', '!=', $validated['supplierId'])
+                ->exists();
+
+            if ($mismatchedSupplier) {
+                throw ValidationException::withMessages([
+                    'supplierId' => 'Todos los productos deben pertenecer al proveedor seleccionado.',
+                ]);
+            }
+
             $totals = $calculator->calculate($validated['lines']);
 
             if ($validated['paymentAmount'] !== null && $validated['paymentAmount'] !== ''
@@ -333,6 +365,7 @@ class Form extends Component
         $cashSessions = CashSession::query()
             ->with('cashRegister:id,name,warehouse_id')
             ->where('status', 'open')
+            ->where('responsible_user_id', auth()->id())
             ->when($this->warehouseId, fn ($query) => $query->whereHas(
                 'cashRegister',
                 fn ($query) => $query->where('warehouse_id', $this->warehouseId),
@@ -355,6 +388,7 @@ class Form extends Component
                 });
             })
             ->when($this->categoryId !== null && $this->categoryId !== '', fn ($query) => $query->where('category_id', $this->categoryId))
+            ->when($this->supplierId !== null && $this->supplierId !== '', fn ($query) => $query->where('supplier_id', $this->supplierId))
             ->orderBy('name')
             ->paginate(16, ['*'], 'productsPage');
 
@@ -398,18 +432,21 @@ class Form extends Component
             if ($oldSession->status !== 'open') {
                 throw ValidationException::withMessages(['paymentAmount' => 'El pago pertenece a una caja cerrada y no puede modificarse.']);
             }
+            if ($amount === null || $amount === '' || (float) $amount !== (float) $payment->amount || (int) $validated['cashSessionId'] !== (int) $payment->cash_session_id) {
+                throw ValidationException::withMessages(['paymentAmount' => 'Un pago de caja registrado no puede modificarse. Solicita una corrección autorizada.']);
+            }
+
+            return;
         }
 
         if ($amount === null || $amount === '') {
-            $payment?->cashMovement()?->delete();
-            $payment?->delete();
-
             return;
         }
 
         $session = CashSession::query()
             ->whereKey($validated['cashSessionId'])
             ->where('status', 'open')
+            ->where('responsible_user_id', $user->id)
             ->whereHas('cashRegister', fn ($query) => $query->where('warehouse_id', $purchase->warehouse_id))
             ->lockForUpdate()
             ->first();
@@ -445,6 +482,7 @@ class Form extends Component
                 'description' => 'Pago de compra '.$purchase->folio,
             ],
         );
+        app(CashAudit::class)->record('cash.purchase_payment', $session, $user, ['purchase_id' => $purchase->id, 'payment_id' => $payment->id, 'amount' => $amount]);
     }
 
     private function recalculatePreview(): void

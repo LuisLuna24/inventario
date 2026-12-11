@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['cash_session_id', 'sale_payment_id', 'exchange_payment_id', 'layaway_payment_id', 'expense_id', 'purchase_payment_id', 'refund_id', 'reversal_of_id', 'direction', 'movement_type', 'amount', 'created_by', 'authorized_by', 'authorized_at', 'approval_status', 'occurred_at', 'description'])]
+#[Fillable(['cash_session_id', 'sale_payment_id', 'exchange_payment_id', 'layaway_payment_id', 'expense_id', 'purchase_payment_id', 'refund_id', 'reversal_of_id', 'direction', 'movement_type', 'amount', 'created_by', 'authorized_by', 'authorized_at', 'approval_status', 'occurred_at', 'description', 'category', 'receipt_path'])]
 class CashMovement extends Model
 {
     public const UPDATED_AT = null;

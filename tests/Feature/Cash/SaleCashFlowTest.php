@@ -14,6 +14,7 @@ use App\Services\Cash\CloseCashSession;
 use App\Services\Cash\OpenCashSession;
 use App\Services\Sales\CancelSale;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 
 function saleCashFixture(): array
 {
@@ -48,7 +49,12 @@ test('cash sale requires an open session and mixed sale only counts cash', funct
         ->call('submit')->assertHasErrors(['cashSessionId']);
 
     $register = CashRegister::create(['warehouse_id' => $warehouse->id, 'name' => 'Principal', 'code' => 'P1']);
-    $session = app(OpenCashSession::class)->handle($register->id, $user, 0);
+    $register->assignedUsers()->attach($user->id, ['assigned_from' => now(), 'is_active' => true]);
+    Permission::findOrCreate('cash.sessions.open', 'web');
+    $user->givePermissionTo('cash.sessions.open');
+    Permission::findOrCreate('cash.sessions.close', 'web');
+    $user->givePermissionTo('cash.sessions.close');
+    $session = app(OpenCashSession::class)->handle($register->id, $user, [100 => 0]);
     Livewire::actingAs($user)->test(SaleForm::class)
         ->set('lines', [['product_id' => $product->id, 'name' => $product->name, 'quantity' => '1', 'unit_price' => '100', 'apply_iva' => false]])
         ->set('payments', [

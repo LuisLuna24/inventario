@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['cash_register_id', 'business_date', 'opened_by', 'opened_at', 'opening_amount', 'status', 'closed_by', 'closed_at', 'late_close_authorized_by', 'late_close_reason', 'expected_cash', 'counted_cash', 'cash_difference', 'notes'])]
+#[Fillable(['cash_register_id', 'business_date', 'opened_by', 'opened_at', 'opening_amount', 'status', 'closed_by', 'closed_at', 'late_close_authorized_by', 'late_close_reason', 'expected_cash', 'counted_cash', 'cash_difference', 'notes', 'responsible_user_id', 'assigned_by', 'assignment_reason', 'reviewed_by', 'reviewed_at', 'review_status', 'review_reason'])]
 class CashSession extends Model
 {
     protected function casts(): array
@@ -31,6 +31,11 @@ class CashSession extends Model
     public function openedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'opened_by');
+    }
+
+    public function responsibleUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responsible_user_id');
     }
 
     public function closedBy(): BelongsTo

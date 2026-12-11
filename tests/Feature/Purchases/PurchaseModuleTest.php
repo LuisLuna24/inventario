@@ -244,3 +244,43 @@ test('the complete inventory operation rolls back when one item fails', function
         ->and($firstProduct->refresh()->cost)->toBe('7.0000')
         ->and($purchase->refresh()->status)->toBe(Purchase::STATUS_DRAFT);
 });
+
+test('purchase form filters catalog by supplier, formats unit cost to 2 decimals, and locks supplier on product selection', function () {
+    $supplierA = Supplier::create(['name' => 'Proveedor Alpha']);
+    $supplierB = Supplier::create(['name' => 'Proveedor Beta']);
+    $warehouse = Warehouse::create(['name' => 'Almacén Test']);
+
+    $productA = purchaseProduct(['name' => 'Producto Alpha', 'supplier_id' => $supplierA->id, 'cost' => 11.2000]);
+    $productB = purchaseProduct(['name' => 'Producto Beta', 'supplier_id' => $supplierB->id, 'cost' => 25.5000]);
+
+    Livewire::actingAs(User::factory()->create())
+        ->test(PurchaseForm::class)
+        ->assertSee('Producto Alpha')
+        ->assertSee('Producto Beta')
+        ->set('supplierId', $supplierA->id)
+        ->assertSee('Producto Alpha')
+        ->assertDontSee('Producto Beta')
+        ->call('selectProduct', $productA->id)
+        ->assertSet('lines.0.unit_cost', '11.20')
+        ->set('warehouseId', $warehouse->id)
+        ->set('lines', [[
+            'product_id' => $productB->id,
+            'name' => $productB->name,
+            'unit_type' => PurchaseItem::UNIT_PIECE,
+            'quantity' => '1',
+            'unit_cost' => '25.50',
+        ]])
+        ->call('submit')
+        ->assertHasErrors(['supplierId']);
+});
+
+test('selecting a product without a chosen supplier assigns its supplier automatically', function () {
+    $supplier = Supplier::create(['name' => 'Proveedor Auto']);
+    $product = purchaseProduct(['name' => 'Producto Auto', 'supplier_id' => $supplier->id, 'cost' => 14.5]);
+
+    Livewire::actingAs(User::factory()->create())
+        ->test(PurchaseForm::class)
+        ->call('selectProduct', $product->id)
+        ->assertSet('supplierId', $supplier->id)
+        ->assertSet('lines.0.unit_cost', '14.50');
+});

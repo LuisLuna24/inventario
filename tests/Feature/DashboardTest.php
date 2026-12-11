@@ -7,8 +7,11 @@ use App\Models\CashSession;
 use App\Models\Sale;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\Cash\CloseCashSession;
+use App\Services\Cash\OpenCashSession;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 
 afterEach(function (): void {
     Carbon::setTestNow();
@@ -110,6 +113,7 @@ test('a closed cash register may open another shift on the same business day', f
         'cash_register_id' => $cashRegister->id,
         'business_date' => today(),
         'opened_by' => $user->id,
+        'responsible_user_id' => $user->id,
         'opened_at' => now()->subHour(),
         'opening_amount' => 100,
         'status' => 'closed',
@@ -119,7 +123,10 @@ test('a closed cash register may open another shift on the same business day', f
 
     $this->actingAs($user);
 
-    app(\App\Services\Cash\OpenCashSession::class)->handle($cashRegister->id, $user, 50);
+    $cashRegister->assignedUsers()->attach($user->id, ['assigned_from' => now(), 'is_active' => true]);
+    Permission::findOrCreate('cash.sessions.open', 'web');
+    $user->givePermissionTo('cash.sessions.open');
+    app(OpenCashSession::class)->handle($cashRegister->id, $user, [50 => 1]);
     expect(CashSession::count())->toBe(2);
 });
 
@@ -139,6 +146,7 @@ test('closing cash stores expected counted and difference amounts from denominat
         'business_date' => today(),
         'opened_by' => $user->id,
         'opened_at' => now()->subHours(8),
+        'responsible_user_id' => $user->id,
         'opening_amount' => 200,
         'status' => 'open',
     ]);
@@ -162,11 +170,14 @@ test('closing cash stores expected counted and difference amounts from denominat
 
     $this->actingAs($user);
 
-    app(\App\Services\Cash\CloseCashSession::class)->handle($session->id, $user, [100 => 4, 20 => 4]);
+    Permission::findOrCreate('cash.sessions.close', 'web');
+    $user->givePermissionTo('cash.sessions.close');
+
+    app(CloseCashSession::class)->handle($session->id, $user, [100 => 4, 20 => 4], 'Sobrante de cinco pesos');
 
     $session->refresh();
 
-    expect($session->status)->toBe('closed')
+    expect($session->status)->toBe('pending_review')
         ->and($session->closed_by)->toBe($user->id)
         ->and($session->expected_cash)->toBe('475.00')
         ->and($session->counted_cash)->toBe('480.00')

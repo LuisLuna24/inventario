@@ -30,7 +30,7 @@ final class InventoryAdjustmentTable extends PowerGridComponent
     public function datasource(): Builder
     {
         return InventoryAdjustment::query()
-            ->with(['warehouse:id,name', 'createdBy:id,name'])
+            ->with(['warehouse:id,name', 'createdBy:id,name', 'typeDefinition'])
             ->withCount('items')
             ->withSum('items as quantity_difference_total', 'quantity_difference')
             ->where('warehouse_id', auth()->user()->warehouse_id);
@@ -48,18 +48,18 @@ final class InventoryAdjustmentTable extends PowerGridComponent
     {
         return PowerGrid::fields()
             ->add('id')
-            ->add('folio', fn (InventoryAdjustment $adjustment): string => $adjustment->folio)
+            ->add('folio', fn(InventoryAdjustment $adjustment): string => $adjustment->folio)
             ->add('created_at')
-            ->add('created_at_formatted', fn (InventoryAdjustment $adjustment): string => $adjustment->created_at?->format('d/m/Y H:i') ?? '-')
-            ->add('type_label', fn (InventoryAdjustment $adjustment): string => $adjustment->typeLabel())
+            ->add('created_at_formatted', fn(InventoryAdjustment $adjustment): string => $adjustment->created_at?->format('d/m/Y H:i') ?? '-')
+            ->add('type_label', fn(InventoryAdjustment $adjustment): string => $adjustment->typeLabel())
             ->add('items_count')
             ->add('difference_formatted', function (InventoryAdjustment $adjustment): string {
                 $difference = (float) ($adjustment->quantity_difference_total ?? 0);
 
-                return ($difference > 0 ? '+' : '').number_format($difference, 3);
+                return ($difference > 0 ? '+' : '') . number_format($difference, 3);
             })
-            ->add('created_by_name', fn (InventoryAdjustment $adjustment): string => $adjustment->createdBy->name)
-            ->add('status_label', fn (InventoryAdjustment $adjustment): string => $adjustment->statusLabel());
+            ->add('created_by_name', fn(InventoryAdjustment $adjustment): string => $adjustment->createdBy->name)
+            ->add('status_label', fn(InventoryAdjustment $adjustment): string => $adjustment->statusLabel());
     }
 
     public function columns(): array
@@ -73,26 +73,6 @@ final class InventoryAdjustmentTable extends PowerGridComponent
             Column::make('Registró', 'created_by_name'),
             Column::make('Estado', 'status_label', 'status')->sortable(),
             Column::action('Acciones'),
-        ];
-    }
-
-    public function filters(): array
-    {
-        return [
-            Filter::select('adjustment_type', 'adjustment_type')
-                ->dataSource(collect(InventoryAdjustment::typeOptions())->map(fn (string $name, string $id): array => compact('id', 'name'))->values())
-                ->optionValue('id')
-                ->optionLabel('name'),
-            Filter::select('status', 'status')
-                ->dataSource(collect([
-                    ['id' => InventoryAdjustment::STATUS_PENDING, 'name' => 'Pendiente'],
-                    ['id' => InventoryAdjustment::STATUS_AUTHORIZED, 'name' => 'Autorizado'],
-                    ['id' => InventoryAdjustment::STATUS_COMPLETED, 'name' => 'Completado'],
-                    ['id' => InventoryAdjustment::STATUS_CANCELLED, 'name' => 'Cancelado'],
-                ]))
-                ->optionValue('id')
-                ->optionLabel('name'),
-            Filter::datepicker('created_at', 'created_at'),
         ];
     }
 

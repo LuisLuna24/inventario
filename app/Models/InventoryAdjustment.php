@@ -58,9 +58,15 @@ class InventoryAdjustment extends Model
         return $this->hasMany(InventoryAdjustmentItem::class);
     }
 
+    /** @return BelongsTo<InventoryAdjustmentType, $this> */
+    public function typeDefinition(): BelongsTo
+    {
+        return $this->belongsTo(InventoryAdjustmentType::class, 'adjustment_type', 'code');
+    }
+
     public function getFolioAttribute(): string
     {
-        return 'AJ-'.str_pad((string) $this->getKey(), 6, '0', STR_PAD_LEFT);
+        return 'AJ-' . str_pad((string) $this->getKey(), 6, '0', STR_PAD_LEFT);
     }
 
     public function isPending(): bool
@@ -81,11 +87,7 @@ class InventoryAdjustment extends Model
     /** @return array<string, string> */
     public static function typeOptions(): array
     {
-        return [
-            self::TYPE_INCREASE => 'Entrada por corrección',
-            self::TYPE_DECREASE => 'Salida por merma o pérdida',
-            self::TYPE_COUNT => 'Conteo físico',
-        ];
+        return InventoryAdjustmentType::options();
     }
 
     /** @return array<string, string> */
@@ -97,17 +99,12 @@ class InventoryAdjustment extends Model
     /** @return array<string, string> */
     public static function typeOptionsForDirection(string $direction): array
     {
-        return match ($direction) {
-            'entry' => [self::TYPE_INCREASE => self::typeOptions()[self::TYPE_INCREASE]],
-            'exit' => [self::TYPE_DECREASE => self::typeOptions()[self::TYPE_DECREASE]],
-            'count' => [self::TYPE_COUNT => self::typeOptions()[self::TYPE_COUNT]],
-            default => [],
-        };
+        return InventoryAdjustmentType::options($direction);
     }
 
     public function typeLabel(): string
     {
-        return self::typeOptions()[$this->adjustment_type] ?? $this->adjustment_type;
+        return $this->typeDefinition?->name ?? $this->adjustment_type;
     }
 
     public function statusLabel(): string

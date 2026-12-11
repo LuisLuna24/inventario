@@ -5,6 +5,7 @@ use App\Livewire\Modules\InventoryAdjustments\Index as InventoryAdjustmentIndex;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\InventoryAdjustment;
+use App\Models\InventoryAdjustmentType;
 use App\Models\Product;
 use App\Models\StockBalance;
 use App\Models\User;
@@ -95,28 +96,60 @@ test('the form stores a pending adjustment without changing inventory', function
         ->and(Inventory::count())->toBe(0);
 });
 
-test('movement direction filters adjustment types and resets suggested quantities', function () {
+test('the form offers each movement direction its own adjustment types', function () {
     $warehouse = Warehouse::create(['name' => 'Almacén de dirección']);
+    $user = User::factory()->create(['warehouse_id' => $warehouse->id]);
+
+    // Direction changes and suggested quantities live in Alpine; the server only exposes the options.
+    Livewire::actingAs($user)
+        ->test(InventoryAdjustmentForm::class)
+        ->assertViewHas('typeOptionsByDirection', function (array $options): bool {
+            $names = fn (string $direction): array => array_column($options[$direction] ?? [], 'name');
+
+            return in_array('Entrada por corrección', $names('entry'), true)
+                && ! in_array('Salida por merma o pérdida', $names('entry'), true)
+                && in_array('Salida por merma o pérdida', $names('exit'), true);
+        });
+});
+
+test('a failed save keeps the lines so the user can fix the reason', function () {
+    $warehouse = Warehouse::create(['name' => 'Almacén de errores']);
     $user = User::factory()->create(['warehouse_id' => $warehouse->id]);
     $product = adjustmentProduct();
     StockBalance::create(['warehouse_id' => $warehouse->id, 'product_id' => $product->id, 'physical_quantity' => 8, 'reserved_quantity' => 0]);
 
     Livewire::actingAs($user)
         ->test(InventoryAdjustmentForm::class)
+        ->set('lines', [['product_id' => $product->id, 'name' => $product->name, 'quantity_before' => '8', 'quantity_after' => '10', 'unit_cost' => '10']])
+        ->call('save')
+        ->assertHasErrors(['reason'])
+        ->assertCount('lines', 1)
+        ->set('reason', 'Conteo físico del cierre mensual')
+        ->call('save')
+        ->assertHasNoErrors();
+});
+
+test('a configured type appears for its movement and creates the configured kardex entry', function () {
+    InventoryAdjustmentType::create([
+        'code' => 'donation_in', 'direction' => 'entry', 'name' => 'Entrada por donación',
+        'movement_type' => 'inventory_donation', 'is_active' => true, 'sort_order' => 20,
+    ]);
+    $warehouse = Warehouse::create(['name' => 'Almacén donaciones']);
+    $user = User::factory()->create(['warehouse_id' => $warehouse->id]);
+    $product = adjustmentProduct();
+    StockBalance::create(['warehouse_id' => $warehouse->id, 'product_id' => $product->id, 'physical_quantity' => 5, 'reserved_quantity' => 0]);
+
+    Livewire::actingAs($user)->test(InventoryAdjustmentForm::class)
+        ->assertViewHas('typeOptionsByDirection', fn (array $options): bool => in_array('Entrada por donación', array_column($options['entry'] ?? [], 'name'), true))
         ->set('direction', 'entry')
-        ->assertSet('adjustmentType', InventoryAdjustment::TYPE_INCREASE)
-        ->assertSee('Entrada por corrección')
-        ->assertDontSee('Salida por merma o pérdida')
-        ->call('selectProduct', $product->id)
-        ->assertSet('lines.0.quantity_after', '9')
-        ->set('direction', 'exit')
-        ->assertSet('adjustmentType', InventoryAdjustment::TYPE_DECREASE)
-        ->assertSet('lines.0.quantity_after', '7')
-        ->assertSee('Salida por merma o pérdida')
-        ->assertDontSee('Entrada por corrección')
-        ->set('direction', 'count')
-        ->assertSet('adjustmentType', InventoryAdjustment::TYPE_COUNT)
-        ->assertSet('lines.0.quantity_after', '8');
+        ->set('adjustmentType', 'donation_in')->set('reason', 'Donación recibida para inventario')
+        ->set('lines', [['product_id' => $product->id, 'name' => $product->name, 'quantity_before' => '5', 'quantity_after' => '6', 'unit_cost' => '10']])
+        ->call('save')->assertHasNoErrors();
+
+    $adjustment = InventoryAdjustment::firstOrFail();
+    app(ApplyInventoryAdjustment::class)->handle($adjustment, $user);
+    expect($adjustment->refresh()->typeLabel())->toBe('Entrada por donación')
+        ->and(Inventory::firstOrFail()->movement_type)->toBe('inventory_donation');
 });
 
 test('the form rejects a type inconsistent with the selected movement', function () {

@@ -5,6 +5,7 @@ namespace App\Services\Inventory;
 use App\Models\Inventory;
 use App\Models\InventoryAdjustment;
 use App\Models\InventoryAdjustmentItem;
+use App\Models\InventoryAdjustmentType;
 use App\Models\StockBalance;
 use App\Models\User;
 use DomainException;
@@ -37,6 +38,11 @@ class ApplyInventoryAdjustment
                 throw new DomainException('El ajuste debe contener al menos un producto.');
             }
 
+            $type = InventoryAdjustmentType::query()->where('code', $lockedAdjustment->adjustment_type)->first();
+            if ($type === null) {
+                throw new DomainException('El tipo de ajuste ya no está disponible.');
+            }
+
             $lockedAdjustment->forceFill([
                 'status' => InventoryAdjustment::STATUS_AUTHORIZED,
                 'authorized_by' => $user->id,
@@ -44,7 +50,7 @@ class ApplyInventoryAdjustment
             ])->save();
 
             foreach ($lockedAdjustment->items as $item) {
-                $this->applyItem($lockedAdjustment, $item, $user);
+                $this->applyItem($lockedAdjustment, $item, $user, $type);
             }
 
             $lockedAdjustment->forceFill([
@@ -56,7 +62,7 @@ class ApplyInventoryAdjustment
         }, 3);
     }
 
-    private function applyItem(InventoryAdjustment $adjustment, InventoryAdjustmentItem $item, User $user): void
+    private function applyItem(InventoryAdjustment $adjustment, InventoryAdjustmentItem $item, User $user, InventoryAdjustmentType $type): void
     {
         if (Inventory::query()->where('adjustment_item_id', $item->id)->exists()) {
             throw new DomainException('El ajuste ya generó movimientos de inventario.');
@@ -93,7 +99,7 @@ class ApplyInventoryAdjustment
             throw new DomainException("El ajuste de {$item->product->name} dejaría el stock físico por debajo de la cantidad reservada.");
         }
 
-        $this->validateDifference($adjustment, $difference, $item->product->name);
+        $this->validateDifference($type, $difference, $item->product->name);
 
         $quantityIn = max($difference, 0);
         $quantityOut = abs(min($difference, 0));
@@ -105,11 +111,7 @@ class ApplyInventoryAdjustment
             'warehouse_id' => $adjustment->warehouse_id,
             'product_id' => $item->product_id,
             'adjustment_item_id' => $item->id,
-            'movement_type' => match ($adjustment->adjustment_type) {
-                InventoryAdjustment::TYPE_INCREASE => 'inventory_adjustment_increase',
-                InventoryAdjustment::TYPE_DECREASE => 'inventory_adjustment_decrease',
-                default => 'inventory_count',
-            },
+            'movement_type' => $type->movement_type,
             'detail' => $adjustment->folio.' · '.$adjustment->reason,
             'quantity_in' => $quantityIn,
             'quantity_out' => $quantityOut,
@@ -125,17 +127,17 @@ class ApplyInventoryAdjustment
         ]);
     }
 
-    private function validateDifference(InventoryAdjustment $adjustment, float $difference, string $productName): void
+    private function validateDifference(InventoryAdjustmentType $type, float $difference, string $productName): void
     {
         if ($difference === 0.0) {
             throw new DomainException("{$productName} no tiene diferencia de inventario.");
         }
 
-        if ($adjustment->adjustment_type === InventoryAdjustment::TYPE_INCREASE && $difference < 0) {
+        if ($type->direction === 'entry' && $difference < 0) {
             throw new DomainException("{$productName} debe aumentar en un ajuste de entrada.");
         }
 
-        if ($adjustment->adjustment_type === InventoryAdjustment::TYPE_DECREASE && $difference > 0) {
+        if ($type->direction === 'exit' && $difference > 0) {
             throw new DomainException("{$productName} debe disminuir en un ajuste de salida.");
         }
     }
