@@ -31,11 +31,13 @@ class Sessions extends Component
     public array $openingCounts = [];
 
 
-    public string $amount = '';
+    public ?string $amount = '';
 
     public string $reason = '';
 
     public string $category = 'withdrawal';
+
+    public string $movementDirection = 'out';
 
     public string $reviewReason = '';
 
@@ -47,16 +49,40 @@ class Sessions extends Component
 
     public array $counts = [];
 
+    public bool $openingPreloaded = false;
+
+    public bool $showClose = false;
+
+    public int $closeStep = 1;
+
+    public ?int $closingSessionId = null;
+
+    public bool $confirmZero = false;
+
     public function mount(CashRegister $cashRegister): void
     {
         abort_unless((int) $cashRegister->warehouse_id === (int) Auth::user()?->warehouse_id, 404);
         $this->cashRegister = $cashRegister;
         $this->assignmentUserId = $this->cashRegister->assignedUsers->first()?->id;
-        $this->assignmentReason = $this->cashRegister->assignedUsers->first()?->pivot->reason;
         foreach (CloseCashSession::DENOMINATIONS as $value) {
             $key = str_replace('.', '_', (string) $value);
             $this->counts[$key] = 0;
             $this->openingCounts[$key] = 0;
+        }
+        $this->preloadOpeningCounts();
+    }
+
+    /** Sugiere como fondo el conteo de cierre del último turno ya cerrado de esta caja. */
+    private function preloadOpeningCounts(): void
+    {
+        $last = $this->cashRegister->cashSessions()->where('status', '!=', 'open')->orderByDesc('closed_at')->orderByDesc('id')->first();
+        $closing = $last?->cashCounts->where('count_type', 'closing') ?? collect();
+        $this->openingPreloaded = $closing->isNotEmpty();
+        foreach ($closing as $count) {
+            $key = str_replace('.', '_', (string) (float) $count->denomination);
+            if (array_key_exists($key, $this->openingCounts)) {
+                $this->openingCounts[$key] = (int) $count->quantity;
+            }
         }
     }
 
@@ -81,14 +107,67 @@ class Sessions extends Component
             return;
         }
         $this->openingCounts = array_fill_keys(array_keys($this->openingCounts), 0);
+        $this->openingPreloaded = false;
         $this->resetPage();
         Flux::toast(text: 'Turno abierto.', variant: 'success');
+    }
+
+    public function startClose(int $sessionId): void
+    {
+        $this->operator('cash.sessions.close');
+        $this->cashRegister->cashSessions()->where('status', 'open')->findOrFail($sessionId);
+        $this->resetErrorBag();
+        $this->closingSessionId = $sessionId;
+        $this->closeStep = 1;
+        $this->confirmZero = false;
+        $this->showClose = true;
+    }
+
+    /** Paso 1 → 2: valida el conteo y exige motivo si hay diferencia. */
+    public function reviewClose(): void
+    {
+        $this->operator('cash.sessions.close');
+        $this->validateClose();
+        if (! $this->closeBlocked((int) $this->closingSessionId, false)) {
+            $this->closeStep = 2;
+        }
+    }
+
+    private function validateClose(): void
+    {
+        $this->validate(['counts' => 'required|array|min:1', 'counts.*' => 'required|integer|min:0', 'notes' => 'nullable|string|max:2000']);
+    }
+
+    /** Regla de flujo de UI (el servicio no se toca): motivo si hay diferencia y confirmación si se cuenta $0. */
+    private function closeBlocked(int $sessionId, bool $checkZero): bool
+    {
+        $expected = app(CashSessionSummary::class)->expected($this->cashRegister->cashSessions()->findOrFail($sessionId));
+        if (! $checkZero && config('cash.blind_close')) {
+            return false; // a ciegas: el motivo se pide en el paso 2, cuando ya se ve la diferencia
+        }
+        $counted = (float) CloseCashSession::total($this->denominations($this->counts));
+        if ($checkZero && $counted <= 0 && $expected > 0 && ! $this->confirmZero) {
+            $this->addError('counts', sprintf('Contaste $0.00 pero se esperaban $%s. Marca la confirmación si realmente no hay efectivo.', number_format($expected, 2)));
+
+            return true;
+        }
+        if (abs(round($counted - $expected, 2)) > 0.001 && trim($this->notes) === '') {
+            $this->addError('notes', 'Hay una diferencia: explica el motivo antes de cerrar.');
+            $this->closeStep = config('cash.blind_close') ? 2 : 1; // el campo de notas está en el paso 1 (en el 2 si es a ciegas)
+
+            return true;
+        }
+
+        return false;
     }
 
     public function close(int $sessionId, CloseCashSession $service): void
     {
         $user = $this->operator('cash.sessions.close');
-        $this->validate(['counts' => 'required|array|min:1', 'counts.*' => 'required|integer|min:0', 'notes' => 'nullable|string|max:2000']);
+        $this->validateClose();
+        if ($this->closeBlocked($sessionId, true)) {
+            return;
+        }
         try {
             $service->handle($sessionId, $user, $this->denominations($this->counts), $this->notes);
         } catch (DomainException $exception) {
@@ -97,7 +176,13 @@ class Sessions extends Component
             return;
         }
         $this->notes = '';
-        Flux::toast(text: 'Arqueo y cierre guardados.', variant: 'success');
+        $this->confirmZero = false;
+        $this->closeStep = 1;
+        $this->closingSessionId = null;
+        $this->showClose = false;
+        $this->counts = array_fill_keys(array_keys($this->counts), 0);
+        $this->preloadOpeningCounts();
+        Flux::toast(text: 'Turno cerrado.', variant: 'success');
     }
 
     private function denominations(array $input): array
@@ -171,6 +256,12 @@ class Sessions extends Component
         Flux::toast(text: $approve ? 'Movimiento aprobado.' : 'Movimiento rechazado.', variant: 'success');
     }
 
+    /** Ingreso | Retiro: cada botón elige su categoría por defecto (depósito / retiro). */
+    public function updatedMovementDirection(): void
+    {
+        $this->category = $this->movementDirection === 'in' ? 'deposit' : 'withdrawal';
+    }
+
     public function updatedFilterStatus(): void
     {
         $this->resetPage();
@@ -192,6 +283,10 @@ class Sessions extends Component
         $mayOpen = app(CashAccess::class)->assigned($this->cashRegister, Auth::user()) && ! $this->cashRegister->cashSessions()->where('status', 'open')->exists();
         $assignableUsers = Auth::user()->can('cash.registers.assign') ? User::query()->where('warehouse_id', Auth::user()->warehouse_id)->orderBy('name')->get(['id', 'name']) : collect();
 
-        return view('livewire.modules.cash-registers.sessions', compact('sessions', 'summary', 'mayOpen', 'assignableUsers'));
+        $closingExpected = $this->closingSessionId
+            ? $summary->expected($this->cashRegister->cashSessions()->findOrFail($this->closingSessionId))
+            : 0.0;
+
+        return view('livewire.modules.cash-registers.sessions', compact('sessions', 'summary', 'mayOpen', 'assignableUsers', 'closingExpected'));
     }
 }

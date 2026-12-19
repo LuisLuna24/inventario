@@ -103,6 +103,7 @@
                                 $productPayload = [
                                     'id' => $product->id,
                                     'supplier_id' => $product->supplier_id,
+                                    'sku' => $product->sku ?: ($product->barcode ?: '#'.$product->id),
                                     'name' => $product->name,
                                     'unit_cost' => number_format((float) $product->cost, 2, '.', ''),
                                     'piece_cost' => number_format((float) $product->cost, 2, '.', ''),
@@ -254,6 +255,7 @@
                                     placeholder="Selecciona almacén"
                                     searchable
                                     required
+                                    :disabled="Auth::user()->type_user_id !== 1"
                                 />
                             </div>
                         </div>
@@ -299,76 +301,101 @@
                         @endif
 
                         <template x-for="(line, index) in lines" :key="line.product_id">
-                            <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 transition-colors dark:border-zinc-700/80 dark:bg-zinc-800/50">
-                                {{-- Nombre + Eliminar --}}
-                                <div class="mb-2 flex items-start justify-between gap-2">
-                                    <p class="text-sm font-semibold leading-snug text-slate-900 dark:text-zinc-100" x-text="line.name"></p>
-                                    <button
-                                        type="button"
+                            <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs transition-colors dark:border-zinc-700/80 dark:bg-zinc-900/60">
+                                {{-- Fila superior: Nombre + SKU y botón eliminar --}}
+                                <div class="mb-2.5 flex items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <p class="line-clamp-2 text-xs font-bold uppercase leading-snug tracking-tight text-slate-900 dark:text-zinc-100 sm:text-sm" x-text="line.name"></p>
+                                        <p class="mt-0.5 font-mono text-[11px] font-medium text-emerald-600 dark:text-emerald-400" x-text="line.sku || `#${line.product_id}`"></p>
+                                    </div>
+                                    <x-w-mini-button
+                                        flat
+                                        secondary
+                                        sm
+                                        icon="trash"
                                         x-on:click="removeLine(index)"
                                         x-bind:aria-label="`Quitar ${line.name}`"
-                                        class="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded text-rose-600 transition-colors hover:bg-rose-100 hover:text-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600 dark:text-rose-400 dark:hover:bg-rose-950/60 dark:hover:text-rose-300"
-                                    >
-                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                                        </svg>
-                                    </button>
+                                        class="shrink-0 text-slate-400 hover:text-rose-600 dark:text-zinc-500 dark:hover:text-rose-400"
+                                    />
                                 </div>
 
-                                {{-- Controles de línea: Unidad, Stepper Cantidad, Costo, Subtotal --}}
-                                <div class="grid grid-cols-12 items-end gap-2">
-                                    {{-- Unidad --}}
-                                    <div class="col-span-4">
-                                        <x-w-select
-                                            label="Unidad"
-                                            x-bind:id="`purchase-unit-${index}`"
-                                            x-model="line.unit_type"
-                                            x-on:selected="$nextTick(() => onUnitTypeChange(index))"
-                                            :options="[
-                                                ['label' => 'Pieza', 'value' => 'piece'],
-                                                ['label' => 'Caja', 'value' => 'package'],
-                                            ]"
-                                            option-label="label"
-                                            option-value="value"
-                                            :clearable="false"
-                                            :searchable="false"
-                                        />
+                                {{-- Fila inferior: Unidad, Cantidad y Costo unitario + Subtotal --}}
+                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                    {{-- Toggle Ud / Paq --}}
+                                    <div class="pt-1">
+                                        <template x-if="Number(line.units_per_package) > 0">
+                                            <button
+                                                type="button"
+                                                role="switch"
+                                                x-bind:aria-checked="(line.unit_type === 'package').toString()"
+                                                x-bind:aria-label="`Cambiar unidad de ${line.name} entre unidad y paquete`"
+                                                x-on:click="line.unit_type = line.unit_type === 'package' ? 'piece' : 'package'; onUnitTypeChange(index)"
+                                                class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium transition-colors hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-zinc-700 dark:bg-zinc-800/80 dark:hover:border-zinc-600"
+                                            >
+                                                <span
+                                                    x-bind:class="line.unit_type !== 'package' ? 'font-semibold text-slate-900 dark:text-zinc-100' : 'text-slate-500 dark:text-zinc-400'"
+                                                >Ud</span>
+                                                <span
+                                                    class="pointer-events-none flex items-center"
+                                                    x-data="{ get isPackage() { return line.unit_type === 'package' } }"
+                                                >
+                                                    <x-w-toggle
+                                                        positive
+                                                        sm
+                                                        x-model="isPackage"
+                                                        tabindex="-1"
+                                                    />
+                                                </span>
+                                                <span
+                                                    x-bind:class="line.unit_type === 'package' ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-zinc-400'"
+                                                >Paq</span>
+                                            </button>
+                                        </template>
+                                        <template x-if="!(Number(line.units_per_package) > 0)">
+                                            <span class="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-400">
+                                                Solo Ud.
+                                            </span>
+                                        </template>
                                     </div>
 
-                                    {{-- Cantidad --}}
-                                    <div class="col-span-4">
-                                        <x-w-number
-                                            label="Cantidad"
-                                            min="1"
-                                            step="1"
-                                            x-bind:id="`purchase-quantity-${index}`"
-                                            x-model="line.quantity"
-                                            x-effect="value = Number(line.quantity || 0)"
-                                            x-on:input="onQuantityInput(index)"
-                                        />
-                                    </div>
+                                    <div class="flex items-start gap-2">
+                                        {{-- Cantidad --}}
+                                        <div class="w-32 shrink-0">
+                                            <x-w-number
+                                                min="1"
+                                                step="1"
+                                                aria-label="Cantidad"
+                                                x-bind:id="`purchase-quantity-${index}`"
+                                                x-model="line.quantity"
+                                                x-effect="value = Number(line.quantity || 0)"
+                                                x-on:input="onQuantityInput(index)"
+                                            />
+                                            <p
+                                                x-show="line.unit_type === 'package' && Number(line.units_per_package) > 0"
+                                                x-cloak
+                                                class="mt-1 text-center text-[11px] font-medium tabular-nums text-emerald-600 dark:text-emerald-400"
+                                                x-text="`=${formatQty(Number(line.quantity || 0) * Number(line.units_per_package))} uds`"
+                                            ></p>
+                                        </div>
 
-                                    {{-- Costo unitario --}}
-                                    <div class="col-span-4">
-                                        <x-w-input
-                                            label="Costo unitario"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
-                                            prefix="$"
-                                            class="text-right tabular-nums"
-                                            x-bind:id="`purchase-unit-cost-${index}`"
-                                            x-model="line.unit_cost"
-                                        />
+                                        {{-- Costo unitario + Subtotal --}}
+                                        <div class="w-32 shrink-0">
+                                            <x-w-input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                prefix="$"
+                                                aria-label="Costo unitario"
+                                                class="text-right tabular-nums"
+                                                x-bind:id="`purchase-unit-cost-${index}`"
+                                                x-model="line.unit_cost"
+                                            />
+                                            <p
+                                                class="mt-1 text-right text-xs font-bold tabular-nums text-slate-900 dark:text-zinc-100"
+                                                x-text="`$${formatMoney(lineSubtotal(line))}`"
+                                            ></p>
+                                        </div>
                                     </div>
-                                </div>
-
-                                {{-- Info de caja + subtotal --}}
-                                <div class="mt-2 flex items-center justify-between text-xs">
-                                    <div class="text-xs text-slate-600 dark:text-zinc-400">
-                                        <span x-show="line.units_per_package && line.unit_type === 'package'" x-text="`${Number(line.units_per_package).toFixed(3)} pzas/caja`"></span>
-                                    </div>
-                                    <span class="font-semibold tabular-nums text-slate-800 dark:text-zinc-200" x-text="`$${formatMoney(lineSubtotal(line))}`"></span>
                                 </div>
                             </div>
                         </template>
@@ -407,10 +434,11 @@
 
                         {{-- Botón para abrir modal de pago opcional --}}
                         <div class="mt-3">
-                            <button
+                            <x-w-button
+                                :color="$paymentAmount == '' ? 'secondary' : 'positive'"
                                 type="button"
                                 wire:click="$set('showPaymentModal', true)"
-                                class="flex w-full cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition-colors {{ $paymentAmount !== '' ? 'border-emerald-600/40 bg-emerald-50 text-emerald-800 hover:bg-emerald-100/70 dark:border-emerald-500/40 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800' }}"
+                                class="w-full"
                             >
                                 <span class="inline-flex items-center gap-1.5">
                                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
@@ -423,7 +451,7 @@
                                     @endif
                                 </span>
                                 <span class="underline">{{ $paymentAmount !== '' ? 'Editar' : 'Agregar' }}</span>
-                            </button>
+                            </x-w-button>
 
                             @if ($errors->hasAny(['cashSessionId', 'paymentAmount', 'paymentReference']))
                                 <p class="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
@@ -439,14 +467,14 @@
                             </p>
                             <x-w-button
                                 type="submit"
-                                positive
+                                primary
                                 icon="check"
                                 class="w-full"
                                 x-bind:disabled="submitting"
                                 label="Guardar borrador"
                             />
 
-                            <x-w-button label="Cancelar" flat class="w-full" :href="route('purchases.index')" wire:navigate />
+                            <x-w-button secondary label="Cancelar" class="w-full" :href="route('purchases.index')" wire:navigate />
                         </div>
                     </div>
                 </div>

@@ -81,6 +81,7 @@ class Form extends Component
         $this->lines = $purchase->items->map(fn (PurchaseItem $item): array => [
             'product_id' => $item->product_id,
             'supplier_id' => $item->product->supplier_id,
+            'sku' => $item->product->sku ?: ($item->product->barcode ?: '#'.$item->product_id),
             'name' => $item->product->name,
             'unit_type' => $item->unit_type,
             'quantity' => (string) $item->quantity,

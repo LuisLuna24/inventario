@@ -103,6 +103,7 @@ export function registerPosCart(Alpine) {
                 this.lines.push({
                     product_id: Number(product.id),
                     supplier_id: product.supplier_id ?? null,
+                    sku: product.sku ?? '',
                     name: product.name,
                     unit_type: 'piece',
                     quantity: '1',
@@ -112,6 +113,13 @@ export function registerPosCart(Alpine) {
                     units_per_package: String(product.units_per_package ?? ''),
                     apply_iva: Boolean(product.apply_iva),
                 });
+
+                // Si el producto se maneja por caja (units_package), la fila nace en Caja.
+                if (Number(product.units_per_package) > 0) {
+                    const last = this.lines.length - 1;
+                    this.lines[last].unit_type = 'package';
+                    this.onUnitTypeChange(last);
+                }
             } else {
                 this.lines.push({
                     product_id: Number(product.id),
@@ -188,7 +196,7 @@ export function registerPosCart(Alpine) {
             }
 
             if (line.unit_type === 'package') {
-                if (!line.units_per_package) {
+                if (!(Number(line.units_per_package) > 0)) {
                     line.unit_type = 'piece';
                     return;
                 }
