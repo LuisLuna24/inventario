@@ -6,11 +6,13 @@
                 trazabilidad en el kardex.</p>
         </div>
         <div class="flex gap-2">
-            @if(auth()->user()?->hasRole('Administrador'))
+            @can('inventory-adjustments.types.manage')
                 <x-w-button label="Tipos de ajuste" :href="route('inventory-adjustment-types.index')" wire:navigate />
-            @endif
-            <x-w-button label="Nuevo ajuste" icon="plus" primary :href="route('inventory-adjustments.create')"
-                wire:navigate />
+            @endcan
+            @can('inventory-adjustments.create')
+                <x-w-button label="Nuevo ajuste" icon="plus" primary :href="route('inventory-adjustments.create')"
+                    wire:navigate />
+            @endcan
         </div>
     </div>
 

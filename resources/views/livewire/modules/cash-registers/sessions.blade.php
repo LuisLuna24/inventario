@@ -128,12 +128,12 @@
                         @unless($isOpen && config('cash.blind_close'))
                         <div
                             class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-zinc-700 dark:bg-zinc-800/50">
-                            <span class="block text-sm text-slate-600 dark:text-zinc-300">Ingresos aprobados</span><span
+                            <span class="block text-sm text-slate-600 dark:text-zinc-300">Ingresos validados</span><span
                                 class="mt-1 block text-sm font-semibold tabular-nums text-emerald-800 dark:text-emerald-300">${{ number_format($approvedIn, 2) }}</span>
                         </div>
                         <div
                             class="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-zinc-700 dark:bg-zinc-800/50">
-                            <span class="block text-sm text-slate-600 dark:text-zinc-300">Salidas aprobadas</span><span
+                            <span class="block text-sm text-slate-600 dark:text-zinc-300">Salidas validadas</span><span
                                 class="mt-1 block text-sm font-semibold tabular-nums text-slate-800 dark:text-zinc-200">${{ number_format($approvedOut, 2) }}</span>
                         </div>
                         @endunless
@@ -154,7 +154,7 @@
                                 <div class="min-w-0 rounded-lg border border-slate-200 p-4 dark:border-zinc-700">
                                     <div class="mb-3">
                                         <h4 class="text-sm font-semibold text-slate-900 dark:text-white">Registrar movimiento</h4>
-                                        <p class="text-sm text-slate-600 dark:text-zinc-300">Un encargado debe autorizarlo antes de afectar el efectivo.</p>
+                                        <p class="text-sm text-slate-600 dark:text-zinc-300">Un encargado debe validarlo antes de afectar el efectivo.</p>
                                     </div>
                                     <form wire:submit="record({{ $session->id }})" data-movement-form class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                         <div class="grid grid-cols-2 gap-2 sm:col-span-2" role="group" aria-label="Tipo de movimiento">
@@ -175,7 +175,7 @@
                                         <p class="text-sm text-slate-600 dark:text-zinc-300">Cuenta el efectivo por denominación, revisa la diferencia y confirma el cierre.</p>
                                     </div>
                                     @if($pendingMovements > 0)
-                                        <p class="text-sm font-medium text-amber-800 dark:text-amber-300">Hay {{ $pendingMovements }} {{ $pendingMovements === 1 ? 'movimiento' : 'movimientos' }} por autorizar. Un encargado debe autorizarlos o rechazarlos antes de cerrar.</p>
+                                        <p class="text-sm font-medium text-amber-800 dark:text-amber-300">Hay {{ $pendingMovements }} {{ $pendingMovements === 1 ? 'movimiento' : 'movimientos' }} por validar. Un encargado debe validarlos o cancelarlos antes de cerrar.</p>
                                     @endif
                                     <x-w-button label="Cerrar turno" icon="lock-closed" primary class="min-h-11 w-full" :disabled="$pendingMovements > 0"
                                         wire:click="startClose({{ $session->id }})" spinner="startClose" />
@@ -207,24 +207,51 @@
                         </div>
                         <div class="overflow-hidden rounded-lg border border-slate-200 dark:border-zinc-700">
                             @forelse($session->cashMovements as $movement)
+                                @php
+                                    $isCancelled = $movement->approval_status === 'rejected';
+                                    $isPending = $movement->approval_status === 'pending';
+                                    $isAdmin = auth()->user()->hasRole('Administrador');
+                                    $blockedReason = match (true) {
+                                        $isAdmin => null,
+                                        (int) $movement->created_by === auth()->id() => 'Tú lo registraste: otra persona debe validarlo o cancelarlo.',
+                                        $movement->amount > config('cash.approval_limit', 1000) => 'Por su importe, solo un Administrador puede validarlo o cancelarlo.',
+                                        default => null,
+                                    };
+                                @endphp
                                 <div wire:key="movement-{{ $movement->id }}"
                                     class="flex flex-col gap-3 border-b border-slate-200 p-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-700">
                                     <div class="min-w-0">
                                         <p class="text-sm font-medium text-slate-900 dark:text-zinc-100"><span
                                                 class="mr-1 inline-flex rounded-md px-1.5 py-0.5 text-sm font-semibold {{ $movement->direction === 'in' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300' }}">{{ $movement->direction === 'in' ? 'Ingreso' : 'Salida' }}</span>
-                                            ${{ number_format((float) $movement->amount, 2) }}</p>
+                                            <span class="tabular-nums {{ $isCancelled ? 'line-through' : '' }}">${{ number_format((float) $movement->amount, 2) }}</span></p>
                                         <p class="mt-1 text-sm leading-relaxed break-words text-slate-600 dark:text-zinc-300">
                                             {{ $movement->description }} · Solicitó: {{ $movement->createdBy?->name ?? '—' }}
                                         </p>
+                                        @if(! $isPending && $movement->authorizedBy)
+                                            <p class="text-sm leading-relaxed break-words text-slate-600 dark:text-zinc-300">{{ $isCancelled ? 'Canceló' : 'Validó' }}: {{ $movement->authorizedBy->name }} · {{ $movement->authorized_at?->format('d/m/Y H:i') }}</p>
+                                        @endif
+                                        @if($isCancelled && $movement->cancellation_reason)
+                                            <p class="text-sm leading-relaxed break-words text-slate-600 dark:text-zinc-300">Motivo: {{ $movement->cancellation_reason }}</p>
+                                        @endif
                                     </div>
-                                    <div class="flex flex-wrap items-center gap-2"><span
-                                            class="text-sm font-medium {{ $movement->approval_status === 'approved' ? 'text-emerald-800 dark:text-emerald-300' : ($movement->approval_status === 'rejected' ? 'text-rose-700 dark:text-rose-400' : 'text-amber-800 dark:text-amber-300') }}">{{ ['pending' => 'Pendiente', 'approved' => 'Aprobado', 'rejected' => 'Rechazado'][$movement->approval_status] ?? $movement->approval_status }}</span>
-                                        @if($movement->approval_status === 'pending') @can('cash.movements.authorize')
-                                            @if($movement->created_by !== auth()->id())<x-w-button label="Aprobar" positive class="min-h-11" spinner="decide"
-                                                wire:confirm="¿Aprobar este movimiento?"
-                                                wire:click="decide({{ $movement->id }}, true)" /><x-w-button label="Rechazar" class="min-h-11" spinner="decide"
-                                                negative flat wire:confirm="¿Rechazar este movimiento?"
-                                        wire:click="decide({{ $movement->id }}, false)" />@endif @endcan @endif
+                                    <div class="flex flex-col gap-2 sm:items-end">
+                                        <span class="text-sm font-medium {{ $movement->approval_status === 'approved' ? 'text-emerald-800 dark:text-emerald-300' : ($isCancelled ? 'text-rose-700 dark:text-rose-400' : 'text-amber-800 dark:text-amber-300') }}">{{ ['pending' => 'Pendiente', 'approved' => 'Validado', 'rejected' => 'Cancelado'][$movement->approval_status] ?? $movement->approval_status }}</span>
+                                        @if($isOpen && $isPending && $movement->movement_type === 'manual')
+                                            @can('cash.movements.authorize')
+                                                @if($blockedReason)
+                                                    <p class="max-w-xs text-sm text-slate-600 dark:text-zinc-300 sm:text-right">{{ $blockedReason }}</p>
+                                                @else
+                                                    <div class="grid grid-cols-2 gap-2 sm:flex">
+                                                        <x-w-button label="Validar" icon="check" positive class="min-h-11" spinner="validateMovement({{ $movement->id }})"
+                                                            wire:loading.attr="disabled" wire:target="validateMovement({{ $movement->id }})"
+                                                            wire:confirm="¿Validar este movimiento de ${{ number_format((float) $movement->amount, 2) }}?"
+                                                            wire:click="validateMovement({{ $movement->id }})" />
+                                                        <x-w-button label="Cancelar" icon="x-mark" negative flat class="min-h-11" spinner="startCancel({{ $movement->id }})"
+                                                            wire:click="startCancel({{ $movement->id }})" />
+                                                    </div>
+                                                @endif
+                                            @endcan
+                                        @endif
                                     </div>
                                 </div>
                             @empty
@@ -251,6 +278,17 @@
         @endforelse
     </div>
     <div>{{ $sessions->links() }}</div>
+
+    <x-w-modal-card title="Cancelar movimiento" wire:model="showCancel">
+        <p class="text-sm font-semibold break-words text-slate-900 dark:text-white">{{ $cancelSummary }}</p>
+        <p class="mt-1 mb-4 text-sm text-slate-600 dark:text-zinc-300">No se borra: queda en el historial como Cancelado y no afecta el efectivo. Esta acción no se puede deshacer.</p>
+        <x-w-textarea label="Motivo de la cancelación" wire:model="cancelReason" rows="2" maxlength="255" placeholder="Ej. Se capturó dos veces" />
+
+        <x-slot name="footer" class="flex justify-end gap-x-3">
+            <x-w-button flat label="Volver" class="min-h-11" wire:click="$set('showCancel', false)" />
+            <x-w-button negative label="Cancelar movimiento" class="min-h-11" wire:click="cancelMovement" spinner="cancelMovement" wire:loading.attr="disabled" wire:target="cancelMovement" />
+        </x-slot>
+    </x-w-modal-card>
 
     <x-w-modal-card title="Cerrar turno" wire:model="showClose" persistent>
         @if($closingSessionId)

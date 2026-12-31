@@ -64,7 +64,7 @@ final class WarehouseTable extends PowerGridComponent
                 ->searchable(),
 
             Column::make('Estatus', 'is_active_toggle')
-                ->toggleable(true, 'Activo', 'Inactivo'),
+                ->toggleable((bool) auth()->user()?->can('warehouses.update'), 'Activo', 'Inactivo'),
 
             Column::action('Acciones'),
         ];
@@ -85,6 +85,7 @@ final class WarehouseTable extends PowerGridComponent
     /** @param array<string, mixed> $params */
     public function onPluginUpdated(string $plugin, string $event, array $params): void
     {
+        abort_unless(auth()->user()?->can('warehouses.update'), 403);
         if ($plugin !== 'toggleable' || $event !== 'updated' || data_get($params, 'field') !== 'is_active_toggle') {
             return;
         }

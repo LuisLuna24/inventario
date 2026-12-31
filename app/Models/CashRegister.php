@@ -30,6 +30,6 @@ class CashRegister extends Model
 
     public function assignedUsers(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'cash_register_user')->withPivot(['is_active', 'assigned_from', 'assigned_until', 'assigned_by', 'reason']);
+        return $this->belongsToMany(User::class, 'cash_register_user')->withPivot(['is_active', 'assigned_from', 'assigned_until', 'assigned_by', 'reason'])->wherePivot('is_active', true);
     }
 }

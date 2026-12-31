@@ -26,6 +26,7 @@ class Show extends Component
 
     public function apply(ApplyInventoryAdjustment $service): void
     {
+        abort_unless(auth()->user()?->can('inventory-adjustments.apply'), 403);
         $user = Auth::user();
 
         if (! $user instanceof User) {
@@ -48,6 +49,7 @@ class Show extends Component
 
     public function cancel(CancelInventoryAdjustment $service): void
     {
+        abort_unless(auth()->user()?->can('inventory-adjustments.cancel'), 403);
         $user = Auth::user();
 
         if (! $user instanceof User) {

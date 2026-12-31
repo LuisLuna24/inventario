@@ -5,6 +5,8 @@ use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Support\Facades\Exceptions;
 
+beforeEach(fn () => grantModulePermissions());
+
 it('renders the sale detail with payment summary labels', function () {
     $warehouse = Warehouse::create(['name' => 'Almacén de ventas']);
     $user = User::factory()->create(['warehouse_id' => $warehouse->id]);

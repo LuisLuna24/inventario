@@ -18,6 +18,7 @@ class Index extends Component
     #[On('confirm-purchase')]
     public function confirmPurchase(int|string $rowId): void
     {
+        abort_unless(auth()->user()?->can('purchases.confirm'), 403);
         $purchase = Purchase::query()->findOrFail($rowId);
         $user = Auth::user();
 

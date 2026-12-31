@@ -1,3 +1,4 @@
+@can('cash.sessions.view')
 <section aria-labelledby="cash-control-heading" class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
     <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div class="max-w-xl">
@@ -49,3 +50,4 @@
     </div>
 
 </section>
+@endcan

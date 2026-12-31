@@ -27,8 +27,12 @@
             <div class="flex flex-wrap gap-2">
                 <x-w-button label="Volver" icon="arrow-left" flat :href="route('quotes.index')" wire:navigate />
                 @if ($quote->status === \App\Models\Quote::STATUS_PENDING && ! $quote->isExpired())
-                    <x-w-button label="Editar" icon="pencil" primary :href="route('quotes.edit', $quote)" wire:navigate />
-                    <x-w-button label="Convertir en venta" icon="arrow-right" positive :href="route('sales.create', $quote)" wire:navigate />
+                    @can('quotes.update')
+                        <x-w-button label="Editar" icon="pencil" primary :href="route('quotes.edit', $quote)" wire:navigate />
+                    @endcan
+                    @can('sales.create')
+                        <x-w-button label="Convertir en venta" icon="arrow-right" positive :href="route('sales.create', $quote)" wire:navigate />
+                    @endcan
                 @endif
             </div>
         </div>

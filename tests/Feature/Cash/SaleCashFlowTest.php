@@ -6,6 +6,7 @@ use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\PaymentMethod;
 use App\Models\Product;
+use App\Models\Quote;
 use App\Models\Sale;
 use App\Models\StockBalance;
 use App\Models\User;
@@ -15,6 +16,8 @@ use App\Services\Cash\OpenCashSession;
 use App\Services\Sales\CancelSale;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
+
+beforeEach(fn () => grantModulePermissions());
 
 function saleCashFixture(): array
 {
@@ -68,4 +71,51 @@ test('cash sale requires an open session and mixed sale only counts cash', funct
     app(CloseCashSession::class)->handle($session->id, $user, [20 => 2]);
     expect(fn () => app(CancelSale::class)->handle(Sale::sole(), $user))->toThrow(DomainException::class);
     expect(Sale::sole()->status)->toBe(Sale::STATUS_COMPLETED);
+});
+
+function saleQuote($warehouse, $user, $product, float $price, float $quantity = 1): Quote
+{
+    $quote = Quote::create(['warehouse_id' => $warehouse->id, 'created_by' => $user->id, 'voucher_type' => 'quote', 'serie' => 'PRE', 'correlative' => fake()->unique()->uuid(), 'date' => now(), 'expires_at' => now()->addDays(7), 'total' => $price * $quantity, 'status' => Quote::STATUS_PENDING]);
+    $quote->items()->create(['product_id' => $product->id, 'quantity' => $quantity, 'unit_price' => $price, 'line_total' => $price * $quantity]);
+
+    return $quote;
+}
+
+test('sale from a quote charges the quoted price, also after re-adding the product', function () {
+    [$warehouse, $user, $product, , $card] = saleCashFixture();
+    $quote = saleQuote($warehouse, $user, $product, 50);
+
+    Livewire::actingAs($user)->test(SaleForm::class, ['quote' => $quote])
+        ->call('removeLine', 0)
+        ->call('selectProduct', $product->id)
+        ->set('payments.0.payment_method_id', $card->id)
+        ->call('submit')->assertHasNoErrors();
+
+    expect(Sale::sole()->total)->toBe('50.00');
+});
+
+test('clearing the quote empties the ticket', function () {
+    [$warehouse, $user, $product] = saleCashFixture();
+    $quote = saleQuote($warehouse, $user, $product, 50, 2);
+
+    Livewire::actingAs($user)->test(SaleForm::class, ['quote' => $quote])
+        ->assertSet('lines.0.quantity', '2')
+        ->set('quoteId', null)
+        ->assertSet('lines', []);
+});
+
+test('sale quantities must be whole numbers and a failed submit can be retried once', function () {
+    [, $user, $product, , $card] = saleCashFixture();
+    $form = Livewire::actingAs($user)->test(SaleForm::class)
+        ->call('selectProduct', $product->id)
+        ->set('payments.0.payment_method_id', $card->id)
+        ->set('lines.0.quantity', '1.5')
+        ->call('submit')->assertHasErrors(['lines.0.quantity'])
+        ->set('lines.0.quantity', '11')
+        ->call('submit')->assertHasErrors(['lines'])
+        ->set('lines.0.quantity', '1')
+        ->call('submit')->assertHasNoErrors();
+
+    $form->call('submit')->assertHasErrors(['payments']);
+    expect(Sale::count())->toBe(1);
 });

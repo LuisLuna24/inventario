@@ -1,7 +1,9 @@
 <div>
     <div class="mb-4 flex items-center justify-between">
         <h1 class="text-2xl font-bold">{{ __('Identidades') }}</h1>
-        <x-w-button label="Nueva identidad" icon="plus" primary wire:click="create" />
+        @can('identities.create')
+            <x-w-button label="Nueva identidad" icon="plus" primary wire:click="create" />
+        @endcan
     </div>
 
     <livewire:tables.peoples.identities.identity-table />

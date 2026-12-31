@@ -8,8 +8,14 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\StockBalance;
 use App\Models\Supplier;
+use App\Models\User;
 use App\Models\Warehouse;
 use Livewire\Livewire;
+
+beforeEach(function (): void {
+    grantModulePermissions();
+    $this->actingAs(User::factory()->create());
+});
 
 test('a category can be created and edited', function () {
     Livewire::test(CategoryIndex::class)
@@ -196,4 +202,20 @@ test('unrelated catalog records can be deleted', function () {
 
     expect($category->fresh())->toBeNull()
         ->and($warehouse->fresh())->toBeNull();
+});
+
+test('the product stock modal shows which warehouses have stock', function () {
+    $category = Category::create(['name' => 'Viniles', 'porcent' => 0]);
+    $product = Product::create(['category_id' => $category->id, 'name' => 'Vinil blanco', 'price' => 10, 'cost' => 5, 'min_stock' => 1, 'porcent' => 0]);
+    $stocked = Warehouse::create(['name' => 'Sucursal Centro', 'is_active' => true]);
+    Warehouse::create(['name' => 'Sucursal Norte', 'is_active' => true]);
+    StockBalance::create(['warehouse_id' => $stocked->id, 'product_id' => $product->id, 'physical_quantity' => 5, 'reserved_quantity' => 2]);
+
+    Livewire::test(ProductIndex::class)
+        ->dispatch('show-product-stock', rowId: $product->id)
+        ->assertSet('stockModal', true)
+        ->assertSeeInOrder(['Sucursal Centro', '3.000', 'Con stock', 'Sucursal Norte', 'Sin stock']);
+
+    $this->view('livewire.modules.catalogs.products.components.actions', ['row' => $product])
+        ->assertSee('show-product-stock', false);
 });

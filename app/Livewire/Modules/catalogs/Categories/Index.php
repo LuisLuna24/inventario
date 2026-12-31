@@ -24,6 +24,7 @@ class Index extends Component
 
     public function create(): void
     {
+        abort_unless(auth()->user()?->can('categories.create'), 403);
         $this->resetForm();
         $this->modalForm = true;
     }
@@ -31,6 +32,7 @@ class Index extends Component
     #[On('edit-category')]
     public function edit(int|string $rowId): void
     {
+        abort_unless(auth()->user()?->can('categories.update'), 403);
         $this->resetForm();
         $this->categoryBeingEdited = Category::findOrFail($rowId);
         $this->name = $this->categoryBeingEdited->name;
@@ -41,6 +43,7 @@ class Index extends Component
 
     public function submit(): void
     {
+        abort_unless(auth()->user()?->can($this->categoryBeingEdited ? 'categories.update' : 'categories.create'), 403);
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:255'],
@@ -84,6 +87,7 @@ class Index extends Component
     #[On('delete-category')]
     public function delete(int|string $rowId): void
     {
+        abort_unless(auth()->user()?->can('categories.delete'), 403);
         $category = Category::findOrFail($rowId);
 
         if ($category->products()->exists()) {

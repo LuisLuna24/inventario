@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\CashRegisters;
 
+use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\User;
 use App\Services\Cash\AssignCashRegister;
@@ -58,6 +59,14 @@ class Sessions extends Component
     public ?int $closingSessionId = null;
 
     public bool $confirmZero = false;
+
+    public bool $showCancel = false;
+
+    public ?int $cancelMovementId = null;
+
+    public string $cancelSummary = '';
+
+    public string $cancelReason = '';
 
     public function mount(CashRegister $cashRegister): void
     {
@@ -241,19 +250,53 @@ class Sessions extends Component
             return;
         }
         $this->reset(['amount', 'reason']);
-        Flux::toast(text: 'Movimiento pendiente de autorización.', variant: 'success');
+        Flux::toast(text: 'Movimiento pendiente de validación.', variant: 'success');
     }
 
-    public function decide(int $movementId, bool $approve, AuthorizeCashMovement $service): void
+    public function validateMovement(int $movementId, AuthorizeCashMovement $service): void
     {
         try {
-            $service->handle($movementId, $this->operator('cash.movements.authorize'), $approve);
+            $service->handle($movementId, $this->operator('cash.movements.authorize'), true);
         } catch (DomainException $exception) {
             Flux::toast(text: $exception->getMessage(), variant: 'warning');
 
             return;
         }
-        Flux::toast(text: $approve ? 'Movimiento aprobado.' : 'Movimiento rechazado.', variant: 'success');
+        Flux::toast(text: 'Movimiento validado.', variant: 'success');
+    }
+
+    public function startCancel(int $movementId): void
+    {
+        $this->operator('cash.movements.authorize');
+        $movement = CashMovement::query()->whereKey($movementId)
+            ->whereHas('cashSession', fn ($query) => $query->where('cash_register_id', $this->cashRegister->id)->where('status', 'open'))
+            ->where('approval_status', 'pending')
+            ->first();
+        if (! $movement) {
+            Flux::toast(text: 'Este movimiento ya no puede validarse ni cancelarse.', variant: 'warning');
+
+            return;
+        }
+        $this->resetErrorBag();
+        $this->cancelReason = '';
+        $this->cancelMovementId = $movement->id;
+        $this->cancelSummary = ($movement->direction === 'in' ? 'Ingreso' : 'Salida').' de $'.number_format((float) $movement->amount, 2).' · '.$movement->description;
+        $this->showCancel = true;
+    }
+
+    public function cancelMovement(AuthorizeCashMovement $service): void
+    {
+        $user = $this->operator('cash.movements.authorize');
+        $this->validate(['cancelReason' => 'required|string|max:255'], ['cancelReason.required' => 'Escribe el motivo de la cancelación.', 'cancelReason.max' => 'El motivo no puede pasar de 255 caracteres.']);
+        try {
+            $service->handle((int) $this->cancelMovementId, $user, false, $this->cancelReason);
+        } catch (DomainException $exception) {
+            $this->addError('cancelReason', $exception->getMessage());
+
+            return;
+        }
+        $this->reset(['showCancel', 'cancelMovementId', 'cancelSummary', 'cancelReason']);
+        Flux::toast(text: 'Movimiento cancelado.', variant: 'success');
     }
 
     /** Ingreso | Retiro: cada botón elige su categoría por defecto (depósito / retiro). */
@@ -280,7 +323,7 @@ class Sessions extends Component
             ->when($this->filterDate !== '', fn($query) => $query->whereDate('business_date', $this->filterDate))
             ->orderByDesc('opened_at')->orderByDesc('id')->paginate(10);
         $summary = app(CashSessionSummary::class);
-        $mayOpen = app(CashAccess::class)->assigned($this->cashRegister, Auth::user()) && ! $this->cashRegister->cashSessions()->where('status', 'open')->exists();
+        $mayOpen = app(CashAccess::class)->mayOpen($this->cashRegister, Auth::user()) && ! $this->cashRegister->cashSessions()->where('status', 'open')->exists();
         $assignableUsers = Auth::user()->can('cash.registers.assign') ? User::query()->where('warehouse_id', Auth::user()->warehouse_id)->orderBy('name')->get(['id', 'name']) : collect();
 
         $closingExpected = $this->closingSessionId

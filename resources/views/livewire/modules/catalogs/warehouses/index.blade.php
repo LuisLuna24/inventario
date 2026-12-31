@@ -1,7 +1,9 @@
 <div>
     <div class="flex items-center justify-between mb-4">
         <h1 class="text-2xl font-bold">{{ __('Almacenes') }}</h1>
-        <x-w-button label="{{ __('Nuevo almacén') }}" icon="plus" primary wire:click="create" />
+        @can('warehouses.create')
+            <x-w-button label="{{ __('Nuevo almacén') }}" icon="plus" primary wire:click="create" />
+        @endcan
     </div>
     <livewire:tables.warehouse.warehouse-table />
 

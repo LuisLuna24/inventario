@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['transfer_id', 'product_id', 'quantity', 'unit_cost'])]
+#[Fillable(['transfer_id', 'product_id', 'quantity', 'unit_cost', 'requested_quantity'])]
 class TransferItem extends Model
 {
     public const UPDATED_AT = null;
@@ -16,6 +16,7 @@ class TransferItem extends Model
     {
         return [
             'quantity' => 'decimal:3',
+            'requested_quantity' => 'decimal:3',
             'unit_cost' => 'decimal:4',
         ];
     }

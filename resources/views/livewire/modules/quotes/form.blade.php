@@ -15,6 +15,7 @@
     </div>
 
     <form
+        x-on:product-selected.window="selectProduct($event.detail.product)"
         x-data="posCart({
             mode: 'quote',
             lines: @js($lines),
@@ -40,14 +41,7 @@
                             />
                         </div>
                         <div class="flex-1 sm:w-64">
-                            <x-w-input
-                                id="quote-catalog-search"
-                                type="search"
-                                icon="magnifying-glass"
-                                clearable
-                                wire:model.live.debounce.300ms="productSearch"
-                                placeholder="Buscar por nombre, SKU o código..."
-                            />
+                            <livewire:components.product-search module="quotes" cards wire:model.live="productSearch" :category-id="$categoryId" wire:key="product-search" />
                         </div>
                     </div>
                 </div>
@@ -58,6 +52,7 @@
                     <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-sky-600"></span>Sin stock, cotizable</span>
                 </div>
 
+                <div id="product-search-cards" data-search-results data-term="{{ trim($productSearch) }}">
                 @if ($products->isNotEmpty())
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
                         @foreach ($products as $product)
@@ -81,9 +76,10 @@
                             <button
                                 type="button"
                                 wire:key="quote-catalog-product-{{ $product->id }}"
-                                x-on:click="selectProduct({{ Js::from($productPayload) }})"
+                                data-id="{{ $product->id }}"
+                                x-on:click="$wire.productSearch ? $dispatch('product-pick', {{ $product->id }}) : selectProduct({{ Js::from($productPayload) }})"
                                 x-bind:class="hasLine({{ $product->id }}) ? 'border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600/20 dark:border-emerald-500 dark:bg-emerald-950/30 dark:ring-emerald-500/20' : '{{ $baseCardClasses }}'"
-                                class="group flex min-h-[124px] cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                                class="group flex min-h-[124px] cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 aria-[current]:outline-2 aria-[current]:outline-offset-2 aria-[current]:outline-emerald-600"
                             >
                                 <div class="w-full space-y-2">
                                     <div class="flex items-start justify-between gap-2">
@@ -115,18 +111,21 @@
                         @endforeach
                     </div>
                     @if ($products->hasPages())<div class="mt-4 border-t border-slate-100 pt-4 dark:border-zinc-800">{{ $products->links() }}</div>@endif
+                @elseif (trim($productSearch) !== '')
+                    @include('livewire.components.product-search-empty')
                 @else
                     <div class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 px-6 py-14 text-center dark:border-zinc-700">
                         <svg class="mb-3 h-10 w-10 text-slate-300 dark:text-zinc-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
                         <p class="text-sm font-medium text-slate-700 dark:text-zinc-300">No se encontraron productos</p>
-                        <p class="mt-1 text-xs text-slate-500 dark:text-zinc-400">Intenta con otro término de búsqueda o cambia la categoría.</p>
-                        @if ($productSearch !== '' || $categoryId)
+                        <p class="mt-1 text-xs text-slate-500 dark:text-zinc-400">Cambia la categoría o usa el buscador.</p>
+                        @if ($categoryId)
                             <div class="mt-3">
-                                <x-w-button outline sm label="Limpiar filtros" wire:click="$set('productSearch', ''); $set('categoryId', null)" />
+                                <x-w-button outline sm label="Limpiar filtros" wire:click="$set('categoryId', null)" />
                             </div>
                         @endif
                     </div>
                 @endif
+                </div>
             </section>
 
             <aside class="lg:sticky lg:top-4 lg:col-span-5 xl:col-span-4">
@@ -181,7 +180,7 @@
                                         <label x-bind:for="`quote-quantity-${index}`" class="mb-1 block text-xs font-medium text-slate-600 dark:text-zinc-400">Cantidad</label>
                                         <div class="flex min-h-10 items-center overflow-hidden rounded-md border border-slate-300 bg-white focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-600/20 dark:border-zinc-700 dark:bg-zinc-900">
                                             <button type="button" x-on:click="decrementLine(index)" x-bind:aria-label="`Disminuir cantidad de ${line.name}`" class="min-h-10 min-w-10 cursor-pointer text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 dark:text-zinc-300 dark:hover:bg-zinc-800">−</button>
-                                            <input x-bind:id="`quote-quantity-${index}`" type="number" min="0.001" step="0.001" x-model="line.quantity" x-on:input="onQuantityInput(index)" class="min-w-0 flex-1 border-0 bg-transparent px-1 py-2 text-center text-sm font-medium tabular-nums text-slate-900 focus:outline-none focus:ring-0 dark:text-zinc-100" />
+                                            <input x-bind:id="`quote-quantity-${index}`" type="number" min="1" step="1" x-model="line.quantity" x-on:input="onQuantityInput(index)" class="min-w-0 flex-1 border-0 bg-transparent px-1 py-2 text-center text-sm font-medium tabular-nums text-slate-900 focus:outline-none focus:ring-0 dark:text-zinc-100" />
                                             <button type="button" x-on:click="incrementLine(index)" x-bind:aria-label="`Aumentar cantidad de ${line.name}`" class="min-h-10 min-w-10 cursor-pointer text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 dark:text-zinc-300 dark:hover:bg-zinc-800">+</button>
                                         </div>
                                     </div>

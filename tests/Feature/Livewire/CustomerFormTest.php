@@ -6,6 +6,11 @@ use App\Models\Identity;
 use App\Models\User;
 use Livewire\Livewire;
 
+beforeEach(function (): void {
+    grantModulePermissions();
+    $this->actingAs(User::factory()->create());
+});
+
 test('the customer edit route loads the selected customer data', function () {
     $identity = Identity::create(['name' => 'RFC']);
     $customer = Customer::create([

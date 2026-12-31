@@ -9,7 +9,7 @@
     ],
     "license": "MIT",
     "require": {
-        "php": "^8.3",
+        "php": "^8.4",
         "laravel/chisel": "^0.1.0",
         "laravel/fortify": "^1.37.2",
         "laravel/framework": "^13.17",
@@ -19,6 +19,7 @@
         "livewire/livewire": "^4.1",
         "power-components/livewire-powergrid": "^7.0",
         "spatie/elasticsearch-query-builder": "^3.11",
+        "spatie/laravel-model-states": "^2.14",
         "spatie/laravel-permission": "^8.5",
         "wireui/wireui": "^2.6"
     },

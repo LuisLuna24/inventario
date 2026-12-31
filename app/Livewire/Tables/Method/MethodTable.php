@@ -61,7 +61,7 @@ final class MethodTable extends PowerGridComponent
                 ->searchable(),
 
             Column::make('Estatus', 'is_active_toggle')
-                ->toggleable(true, 'Activo', 'Inactivo'),
+                ->toggleable((bool) auth()->user()?->can('methods.update'), 'Activo', 'Inactivo'),
 
             Column::action('Action')
         ];
@@ -79,6 +79,7 @@ final class MethodTable extends PowerGridComponent
 
     public function onPluginUpdated(string $plugin, string $event, array $params): void
     {
+        abort_unless(auth()->user()?->can('methods.update'), 403);
         if ($plugin !== 'toggleable' || $event !== 'updated' || data_get($params, 'field') !== 'is_active_toggle') {
             return;
         }

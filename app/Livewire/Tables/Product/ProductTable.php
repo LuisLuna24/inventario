@@ -40,29 +40,23 @@ final class ProductTable extends PowerGridComponent
     public function fields(): PowerGridFields
     {
         return PowerGrid::fields()
-            ->add('id')
-            ->add('name')
             ->add('sku')
+            ->add('name')
             ->add('barcode')
-            ->add('category_name', fn (Product $product) => $product->category->name)
-            ->add('supplier_name', fn (Product $product) => $product->supplier_id === null ? '—' : $product->supplier->name)
-            ->add('price_formatted', fn (Product $product) => '$'.number_format((float) $product->price, 2))
-            ->add('min_stock')
-            ->add('is_active_toggle', fn (Product $product) => (int) $product->is_active);
+            ->add('category_name', fn(Product $product) => $product->category->name)
+            ->add('price_formatted', fn(Product $product) => '$' . number_format((float) $product->price, 2))
+            ->add('is_active_toggle', fn(Product $product) => (int) $product->is_active);
     }
 
     public function columns(): array
     {
         return [
-            Column::make('ID', 'id')->sortable(),
+            Column::make('SKU', 'sku')->searchable(),
             Column::make('Nombre', 'name')->sortable()->searchable(),
             Column::make('Categoría', 'category_name'),
-            Column::make('Proveedor', 'supplier_name'),
-            Column::make('SKU', 'sku')->searchable(),
             Column::make('Código de barras', 'barcode')->searchable(),
             Column::make('Precio', 'price_formatted', 'price')->sortable(),
-            Column::make('Stock mínimo', 'min_stock')->sortable(),
-            Column::make('Estatus', 'is_active_toggle')->toggleable(true, 'Activo', 'Inactivo'),
+            Column::make('Estatus', 'is_active_toggle')->toggleable((bool) auth()->user()?->can('products.update'), 'Activo', 'Inactivo'),
             Column::action('Acciones'),
         ];
     }
@@ -75,6 +69,7 @@ final class ProductTable extends PowerGridComponent
     /** @param array<string, mixed> $params */
     public function onPluginUpdated(string $plugin, string $event, array $params): void
     {
+        abort_unless(auth()->user()?->can('products.update'), 403);
         if ($plugin !== 'toggleable' || $event !== 'updated' || data_get($params, 'field') !== 'is_active_toggle') {
             return;
         }

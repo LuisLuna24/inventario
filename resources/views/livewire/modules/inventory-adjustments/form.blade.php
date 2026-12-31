@@ -1,4 +1,4 @@
-<div class="space-y-4" x-data="{
+<div class="space-y-4" x-on:product-selected.window="selectProduct($event.detail.product)" x-data="{
     lines: $wire.entangle('lines'),
     direction: $wire.entangle('direction'),
     adjustmentType: $wire.entangle('adjustmentType'),
@@ -146,14 +146,7 @@
                         </div>
 
                         <div class="flex-1 sm:w-64">
-                            <x-w-input
-                                id="adjustment-product-search"
-                                type="search"
-                                icon="magnifying-glass"
-                                clearable
-                                wire:model.live.debounce.300ms="productSearch"
-                                placeholder="Buscar por nombre, SKU o código..."
-                            />
+                            <livewire:components.product-search module="inventory-adjustments" cards wire:model.live="productSearch" :category-id="$categoryId" wire:key="product-search" />
                         </div>
                     </div>
                 </div>
@@ -175,6 +168,7 @@
                 </div>
 
                 {{-- Grid de tarjetas de productos --}}
+                <div id="product-search-cards" data-search-results data-term="{{ trim($productSearch) }}">
                 @if ($catalogProducts->isNotEmpty())
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
                         @foreach ($catalogProducts as $product)
@@ -200,7 +194,8 @@
                             <button
                                 type="button"
                                 wire:key="adjustment-product-{{ $product->id }}"
-                                x-on:click="selectProduct({
+                                data-id="{{ $product->id }}"
+                                x-on:click="$wire.productSearch ? $dispatch('product-pick', {{ $product->id }}) : selectProduct({
                                     id: {{ $product->id }},
                                     name: @js($product->name),
                                     sku: @js($skuLabel),
@@ -210,7 +205,7 @@
                                 })"
                                 x-bind:disabled="isSelected({{ $product->id }})"
                                 x-bind:class="isSelected({{ $product->id }}) ? 'border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600/20 dark:border-emerald-500 dark:bg-emerald-950/30 dark:ring-emerald-500/20' : '{{ $baseCardClasses }}'"
-                                class="group flex min-h-[124px] cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-default"
+                                class="group flex min-h-[124px] cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 aria-[current]:outline-2 aria-[current]:outline-offset-2 aria-[current]:outline-emerald-600 disabled:cursor-default"
                             >
                                 <div class="w-full space-y-2">
                                     {{-- Fila superior: SKU + Badge de stock --}}
@@ -279,6 +274,8 @@
                             {{ $catalogProducts->links() }}
                         </div>
                     @endif
+                @elseif (trim($productSearch) !== '')
+                    @include('livewire.components.product-search-empty')
                 @else
                     <div class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 px-6 py-14 text-center dark:border-zinc-700">
                         <svg class="mb-3 h-10 w-10 text-slate-300 dark:text-zinc-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
@@ -288,15 +285,16 @@
                             No se encontraron productos
                         </p>
                         <p class="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                            Intenta con otro término de búsqueda o cambia la categoría.
+                            Cambia la categoría o usa el buscador.
                         </p>
-                        @if ($productSearch !== '' || $categoryId)
+                        @if ($categoryId)
                             <div class="mt-3">
-                                <x-w-button outline sm label="Limpiar filtros" wire:click="$set('productSearch', ''); $set('categoryId', null)" />
+                                <x-w-button outline sm label="Limpiar filtros" wire:click="$set('categoryId', null)" />
                             </div>
                         @endif
                     </div>
                 @endif
+                </div>
             </section>
 
             <aside class="lg:sticky lg:top-4 lg:col-span-5 xl:col-span-4">
@@ -426,7 +424,9 @@
                     <div
                         class="space-y-2 border-t border-slate-200 bg-slate-50/70 p-4 dark:border-zinc-700 dark:bg-zinc-800/60">
                         <x-w-button label="Guardar como pendiente" icon="bookmark" secondary  wire:click="save" class="w-full" />                 
-                        <x-w-button label="Autorizar y aplicar" icon="check" primary wire:click="saveAndApply" wire:confirm="¿Guardar, autorizar y aplicar este ajuste ahora?" class="w-full" />
+                        @can('inventory-adjustments.apply')
+                            <x-w-button label="Autorizar y aplicar" icon="check" primary wire:click="saveAndApply" wire:confirm="¿Guardar, autorizar y aplicar este ajuste ahora?" class="w-full" />
+                        @endcan
                         <p class="pt-1 text-xs leading-5 text-slate-500 dark:text-zinc-400">La autorización actualizará
                             el saldo físico y creará un movimiento por producto en el kardex.</p>
                     </div>

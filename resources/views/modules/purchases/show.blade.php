@@ -15,7 +15,9 @@
             <div class="flex gap-2">
                 <x-w-button label="Volver" icon="arrow-left" flat :href="route('purchases.index')" wire:navigate />
                 @if ($purchase->isDraft())
-                    <x-w-button label="Editar" icon="pencil" primary :href="route('purchases.edit', $purchase)" wire:navigate />
+                    @can('purchases.update')
+                        <x-w-button label="Editar" icon="pencil" primary :href="route('purchases.edit', $purchase)" wire:navigate />
+                    @endcan
                 @endif
             </div>
         </div>

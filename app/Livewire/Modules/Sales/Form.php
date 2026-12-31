@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\Sales;
 
+use App\Livewire\Concerns\FiltersCatalogBySearch;
 use App\Models\CashMovement;
 use App\Models\CashSession;
 use App\Models\Category;
@@ -17,15 +18,21 @@ use App\Services\Cash\CashAudit;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class Form extends Component
 {
+    use FiltersCatalogBySearch;
     use WithPagination;
+
+    #[Locked]
+    public string $submissionToken = '';
 
     public int|string|null $customerId = null;
 
@@ -34,8 +41,6 @@ class Form extends Component
     public string $observation = '';
 
     public int|string|null $cashSessionId = null;
-
-    public string $productSearch = '';
 
     public int|string|null $categoryId = null;
 
@@ -52,6 +57,7 @@ class Form extends Component
     public function mount(?Quote $quote = null): void
     {
         abort_unless(Auth::user()?->warehouse_id, 403, 'Tu usuario no tiene un almacén asignado.');
+        $this->submissionToken = (string) Str::uuid();
         $openSessions = CashSession::query()->where('status', 'open')->where('responsible_user_id', Auth::id())
             ->whereHas('cashRegister', fn ($query) => $query->where('warehouse_id', Auth::user()->warehouse_id))
             ->pluck('id');
@@ -80,7 +86,8 @@ class Form extends Component
             }
         }
         $product = Product::query()->where('is_active', true)->findOrFail($id);
-        $this->lines[] = ['product_id' => $product->id, 'name' => $product->name, 'quantity' => '1', 'unit_price' => (string) $product->price, 'apply_iva' => (bool) $product->apply_iva];
+        $price = $this->quotedPrices()[$product->id] ?? $product->price;
+        $this->lines[] = ['product_id' => $product->id, 'name' => $product->name, 'quantity' => '1', 'unit_price' => (string) $price, 'apply_iva' => (bool) $product->apply_iva];
         $this->recalculate();
     }
 
@@ -92,6 +99,10 @@ class Form extends Component
     public function updatedQuoteId(int|string|null $value): void
     {
         if ($value === null || $value === '') {
+            $this->lines = [];
+            $this->recalculate();
+            $this->dispatch('pos-lines-synced', lines: $this->lines);
+
             return;
         }
         $quote = Quote::query()->with('items.product')->where('warehouse_id', Auth::user()->warehouse_id)->where('status', Quote::STATUS_PENDING)->findOrFail($value);
@@ -100,11 +111,6 @@ class Form extends Component
         $this->lines = $this->mapQuoteLines($quote);
         $this->recalculate();
         $this->dispatch('pos-lines-synced', lines: $this->lines);
-    }
-
-    public function updatedProductSearch(): void
-    {
-        $this->resetPage('productsPage');
     }
 
     public function updatedCategoryId(): void
@@ -173,17 +179,52 @@ class Form extends Component
 
     public function submit(): void
     {
+        abort_unless(auth()->user()?->can('sales.create'), 403);
         $data = $this->validate([
             'customerId' => ['nullable', 'integer', 'exists:customers,id'], 'quoteId' => ['nullable', 'integer', 'exists:quotes,id'],
             'observation' => ['nullable', 'string', 'max:2000'], 'lines' => ['required', 'array', 'min:1'],
-            'lines.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0'],
+            'lines.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'], 'lines.*.quantity' => ['required', 'integer', 'min:1'],
             'payments' => ['required', 'array', 'min:1', 'max:2'], 'payments.*.payment_method_id' => ['required', 'integer', 'exists:payment_methods,id'],
             'payments.*.amount' => ['required', 'numeric', 'gt:0'], 'payments.*.reference' => ['nullable', 'string', 'max:100'],
             'payments.*.cash_received' => ['nullable', 'numeric', 'min:0'],
-        ], ['lines.required' => 'Agrega al menos un producto.', 'lines.min' => 'Agrega al menos un producto.', 'payments.*.payment_method_id.required' => 'Selecciona un método de pago.']);
+        ], [
+            'lines.required' => 'Agrega al menos un producto.',
+            'lines.min' => 'Agrega al menos un producto.',
+            'lines.*.quantity.required' => 'Indica la cantidad de cada producto.',
+            'lines.*.quantity.integer' => 'Las cantidades deben ser números enteros.',
+            'lines.*.quantity.min' => 'La cantidad mínima es 1.',
+            'payments.*.payment_method_id.required' => 'Selecciona un método de pago.',
+            'payments.*.amount.required' => 'Captura el importe de cada pago.',
+            'payments.*.amount.numeric' => 'El importe debe ser un número.',
+            'payments.*.amount.gt' => 'El importe de cada pago debe ser mayor que cero.',
+            'payments.*.reference.max' => 'La referencia no puede pasar de 100 caracteres.',
+            'payments.*.cash_received.numeric' => 'El efectivo recibido debe ser un número.',
+            'payments.*.cash_received.min' => 'El efectivo recibido no puede ser negativo.',
+            'observation.max' => 'Las observaciones no pueden pasar de 2000 caracteres.',
+        ]);
         $user = Auth::user();
         abort_unless($user instanceof User, 403);
 
+        $submissionKey = 'sale-submission:'.$this->submissionToken;
+        if (! Cache::add($submissionKey, true, now()->addDay())) {
+            throw ValidationException::withMessages(['payments' => 'Esta venta ya se registró o está en proceso. Revisa la lista de ventas.']);
+        }
+
+        try {
+            $this->storeSale($data, $user);
+        } catch (\Throwable $e) {
+            Cache::forget($submissionKey);
+
+            throw $e;
+        }
+
+        Flux::toast(heading: 'Venta registrada', text: 'Se actualizó el inventario y se registró el pago.', variant: 'success');
+        $this->redirectRoute('sales.index', navigate: true);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function storeSale(array $data, User $user): void
+    {
         DB::transaction(function () use ($data, $user): void {
             $quote = null;
             if (! empty($data['quoteId'])) {
@@ -204,13 +245,14 @@ class Form extends Component
             $products = Product::query()->whereIn('id', collect($data['lines'])->pluck('product_id'))->lockForUpdate()->get()->keyBy('id');
             $subtotal = $tax = $total = 0.0;
             $prepared = [];
+            $quotedPrices = $quote?->items->pluck('unit_price', 'product_id');
             foreach ($data['lines'] as $line) {
                 $product = $products->get((int) $line['product_id']);
                 if (! $product || ! $product->is_active) {
                     throw ValidationException::withMessages(['lines' => 'Uno de los productos ya no está disponible.']);
                 }
                 $quantity = round((float) $line['quantity'], 3);
-                $unitPrice = (float) $product->price;
+                $unitPrice = (float) ($quotedPrices[$product->id] ?? $product->price);
                 $lineTotal = round($quantity * $unitPrice, 2);
                 $lineTax = $product->apply_iva ? round($lineTotal * 16 / 116, 2) : 0;
                 $available = StockBalance::query()->where('warehouse_id', $user->warehouse_id)->where('product_id', $product->id)->lockForUpdate()->first();
@@ -285,23 +327,18 @@ class Form extends Component
             }
             $sale->update(['correlative' => (string) $sale->id]);
         }, 3);
-
-        Flux::toast(heading: 'Venta registrada', text: 'Se actualizó el inventario y se registró el pago.', variant: 'success');
-        $this->redirectRoute('sales.index', navigate: true);
     }
 
     public function render(): View
     {
         $user = Auth::user();
-        $search = trim($this->productSearch);
-        $products = Product::query()->where('is_active', true)->withSum(['stockBalances as physical_stock' => fn ($q) => $q->where('warehouse_id', $user->warehouse_id)], 'physical_quantity')->withSum(['stockBalances as reserved_stock' => fn ($q) => $q->where('warehouse_id', $user->warehouse_id)], 'reserved_quantity')
-            ->when($search !== '', fn ($q) => $q->where(fn ($s) => $s->where('name', 'like', "%$search%")->orWhere('sku', 'like', "%$search%")->orWhere('barcode', 'like', "%$search%")))
-            ->when($this->categoryId, fn ($q) => $q->where('category_id', $this->categoryId))->orderBy('name')->paginate(16, ['*'], 'productsPage');
+        $products = $this->catalogPage(Product::query()->where('is_active', true)->withSum(['stockBalances as physical_stock' => fn ($q) => $q->where('warehouse_id', $user->warehouse_id)], 'physical_quantity')->withSum(['stockBalances as reserved_stock' => fn ($q) => $q->where('warehouse_id', $user->warehouse_id)], 'reserved_quantity')
+            ->when($this->categoryId, fn ($q) => $q->where('category_id', $this->categoryId))->orderBy('name'), ['category_id' => $this->categoryId]);
         $cashSessions = CashSession::query()->with(['cashRegister', 'responsibleUser'])->where('status', 'open')->where('responsible_user_id', $user->id)->whereHas('cashRegister', fn ($q) => $q->where('warehouse_id', $user->warehouse_id))->get();
 
         $methods = PaymentMethod::query()->where('is_active', true)->orderBy('name')->get();
 
-        return view('livewire.modules.sales.form', ['products' => $products, 'categories' => Category::query()->orderBy('name')->get(), 'methods' => $methods, 'cashMethodIds' => $methods->where('is_cash', true)->pluck('id')->all(), 'quotes' => Quote::query()->where('warehouse_id', $user->warehouse_id)->where('status', Quote::STATUS_PENDING)->where('expires_at', '>', now())->orderByDesc('date')->get(), 'customers' => Customer::query()->orderBy('name')->get(), 'cashSessions' => $cashSessions, 'hasOpenSession' => $cashSessions->isNotEmpty()]);
+        return view('livewire.modules.sales.form', ['products' => $products, 'categories' => Category::query()->orderBy('name')->get(), 'methods' => $methods, 'cashMethodIds' => $methods->where('is_cash', true)->pluck('id')->all(), 'quotes' => Quote::query()->where('warehouse_id', $user->warehouse_id)->where('status', Quote::STATUS_PENDING)->where('expires_at', '>', now())->orderByDesc('date')->get(), 'customers' => Customer::query()->orderBy('name')->get(), 'cashSessions' => $cashSessions, 'quotedPrices' => $this->quotedPrices(), 'hasOpenSession' => $cashSessions->isNotEmpty()]);
     }
 
     /** @return array{change: string, shortfall: string, sufficient: bool} */
@@ -344,6 +381,17 @@ class Form extends Component
         }
     }
 
+    /** @return array<int, string> Precios del presupuesto elegido, por producto. */
+    private function quotedPrices(): array
+    {
+        if (! $this->quoteId) {
+            return [];
+        }
+
+        return Quote::query()->where('warehouse_id', Auth::user()->warehouse_id)->find($this->quoteId)
+            ?->items()->pluck('unit_price', 'product_id')->all() ?? [];
+    }
+
     /** @return array<int, array<string, mixed>> */
     private function mapQuoteLines(Quote $quote): array
     {
@@ -356,12 +404,12 @@ class Form extends Component
 
         return $quote->items->map(function ($item) use ($balances): array {
             $balance = $balances->get($item->product_id);
-            $maxStock = $balance ? max((float) $balance->physical_quantity - (float) $balance->reserved_quantity, 0) : 0;
+            $maxStock = $balance ? floor(max((float) $balance->physical_quantity - (float) $balance->reserved_quantity, 0)) : 0;
 
             return [
                 'product_id' => $item->product_id,
                 'name' => $item->product->name,
-                'quantity' => (string) $item->quantity,
+                'quantity' => (string) (float) $item->quantity,
                 'unit_price' => (string) $item->unit_price,
                 'apply_iva' => (bool) $item->product->apply_iva,
                 'max_stock' => $maxStock,

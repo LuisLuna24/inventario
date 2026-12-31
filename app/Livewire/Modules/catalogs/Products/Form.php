@@ -124,13 +124,14 @@ class Form extends Component
 
     public function submit(): void
     {
+        abort_unless(auth()->user()?->can($this->product?->exists ? 'products.update' : 'products.create'), 403);
         // Actualiza el costo unitario desde el paquete, pero conserva el precio
         // que el usuario pudo haber editado manualmente.
         $this->recalculateUnitCost(false);
 
         $validated = $this->validate([
             'categoryId' => ['required', 'integer', 'exists:categories,id'],
-            'supplierId' => ['nullable', 'integer', 'exists:suppliers,id'],
+            'supplierId' => ['required', 'integer', 'exists:suppliers,id'],
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'sku' => ['nullable', 'string', 'max:50', Rule::unique('products', 'sku')->ignore($this->product?->id)],
@@ -182,14 +183,14 @@ class Form extends Component
             });
 
             Flux::toast(
-                heading: 'Producto '.($wasEditing ? 'editado' : 'creado'),
+                heading: 'Producto ' . ($wasEditing ? 'editado' : 'creado'),
                 text: 'El producto se ha guardado correctamente.',
                 variant: 'success',
             );
 
             $this->redirectRoute('products.index', navigate: true);
         } catch (Throwable $e) {
-            dd($e);
+            report($e);
             Flux::toast(
                 heading: 'Ocurrió un error',
                 text: 'No se pudo guardar el producto. Inténtalo nuevamente.',

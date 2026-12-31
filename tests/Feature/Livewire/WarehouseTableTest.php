@@ -1,8 +1,14 @@
 <?php
 
 use App\Livewire\Tables\Warehouse\WarehouseTable;
+use App\Models\User;
 use App\Models\Warehouse;
 use Livewire\Livewire;
+
+beforeEach(function (): void {
+    grantModulePermissions();
+    $this->actingAs(User::factory()->create());
+});
 
 test('table renders the native powergrid toggle', function () {
     Warehouse::create([

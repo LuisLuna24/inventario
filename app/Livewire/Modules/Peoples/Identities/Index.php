@@ -20,6 +20,7 @@ class Index extends Component
 
     public function create(): void
     {
+        abort_unless(auth()->user()?->can('identities.create'), 403);
         $this->resetForm();
         $this->modalForm = true;
     }
@@ -27,6 +28,7 @@ class Index extends Component
     #[On('edit-identity')]
     public function edit(int|string $rowId): void
     {
+        abort_unless(auth()->user()?->can('identities.update'), 403);
         $this->resetForm();
         $this->identityBeingEdited = Identity::findOrFail($rowId);
         $this->name = $this->identityBeingEdited->name;
@@ -35,6 +37,7 @@ class Index extends Component
 
     public function submit(): void
     {
+        abort_unless(auth()->user()?->can($this->identityBeingEdited ? 'identities.update' : 'identities.create'), 403);
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:100'],
         ]);
@@ -55,7 +58,7 @@ class Index extends Component
                 variant: 'success',
             );
             $this->closeModal();
-            $this->dispatch('pg:eventRefresh-categoryTable');
+            $this->dispatch('pg:eventRefresh-identityTable');
         } catch (Throwable) {
             Flux::toast(
                 heading: 'Ocurrió un error',
@@ -74,6 +77,7 @@ class Index extends Component
     #[On('delete-identity')]
     public function delete(int|string $rowId): void
     {
+        abort_unless(auth()->user()?->can('identities.delete'), 403);
         $identity = Identity::findOrFail($rowId);
 
         if ($identity->customers()->exists() || $identity->suppliers()->exists()) {

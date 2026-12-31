@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\Quotes;
 
+use App\Livewire\Concerns\FiltersCatalogBySearch;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
@@ -17,6 +18,7 @@ use Livewire\WithPagination;
 
 class Form extends Component
 {
+    use FiltersCatalogBySearch;
     use WithPagination;
 
     public ?Quote $quote = null;
@@ -24,8 +26,6 @@ class Form extends Component
     public int|string|null $customerId = null;
 
     public string $observation = '';
-
-    public string $productSearch = '';
 
     public int|string|null $categoryId = null;
 
@@ -48,7 +48,7 @@ class Form extends Component
         $this->lines = $quote->items->map(fn (QuoteItem $item): array => [
             'product_id' => $item->product_id,
             'name' => $item->product->name,
-            'quantity' => (string) $item->quantity,
+            'quantity' => (string) (float) $item->quantity,
             'unit_price' => (string) $item->unit_price,
             'apply_iva' => (bool) $item->product->apply_iva,
         ])->values()->all();
@@ -73,11 +73,6 @@ class Form extends Component
     public function updatedLines(): void
     {
         $this->recalculate();
-    }
-
-    public function updatedProductSearch(): void
-    {
-        $this->resetPage('productsPage');
     }
 
     public function updatedCategoryId(): void
@@ -124,13 +119,20 @@ class Form extends Component
 
     public function submit(): void
     {
+        abort_unless(auth()->user()?->can($this->quote?->exists ? 'quotes.update' : 'quotes.create'), 403);
         $data = $this->validate([
             'customerId' => ['nullable', 'integer', 'exists:customers,id'],
             'observation' => ['nullable', 'string', 'max:2000'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
-            'lines.*.quantity' => ['required', 'numeric', 'gt:0'],
-        ], ['lines.required' => 'Agrega al menos un producto.', 'lines.min' => 'Agrega al menos un producto.']);
+            'lines.*.quantity' => ['required', 'integer', 'min:1'],
+        ], [
+            'lines.required' => 'Agrega al menos un producto.',
+            'lines.min' => 'Agrega al menos un producto.',
+            'lines.*.quantity.required' => 'Indica la cantidad de cada producto.',
+            'lines.*.quantity.integer' => 'Las cantidades deben ser números enteros.',
+            'lines.*.quantity.min' => 'La cantidad mínima es 1.',
+        ]);
         $warehouseId = Auth::user()->warehouse_id;
         $date = now();
 
@@ -166,10 +168,8 @@ class Form extends Component
 
     public function render(): View
     {
-        $search = trim($this->productSearch);
-        $products = Product::query()->where('is_active', true)->withSum(['stockBalances as available_stock' => fn ($q) => $q->where('warehouse_id', Auth::user()->warehouse_id)], 'physical_quantity')->withSum(['stockBalances as reserved_stock' => fn ($q) => $q->where('warehouse_id', Auth::user()->warehouse_id)], 'reserved_quantity')
-            ->when($search !== '', fn ($q) => $q->where(fn ($s) => $s->where('name', 'like', "%$search%")->orWhere('sku', 'like', "%$search%")->orWhere('barcode', 'like', "%$search%")))
-            ->when($this->categoryId, fn ($q) => $q->where('category_id', $this->categoryId))->orderBy('name')->paginate(16, ['*'], 'productsPage');
+        $products = $this->catalogPage(Product::query()->where('is_active', true)->withSum(['stockBalances as available_stock' => fn ($q) => $q->where('warehouse_id', Auth::user()->warehouse_id)], 'physical_quantity')->withSum(['stockBalances as reserved_stock' => fn ($q) => $q->where('warehouse_id', Auth::user()->warehouse_id)], 'reserved_quantity')
+            ->when($this->categoryId, fn ($q) => $q->where('category_id', $this->categoryId))->orderBy('name'), ['category_id' => $this->categoryId]);
 
         return view('livewire.modules.quotes.form', ['products' => $products, 'categories' => Category::query()->orderBy('name')->get(), 'customers' => Customer::query()->orderBy('name')->get()]);
     }

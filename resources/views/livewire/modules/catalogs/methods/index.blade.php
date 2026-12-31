@@ -1,7 +1,9 @@
 <div>
     <div class="mb-4 flex items-center justify-between">
         <h1 class="text-2xl font-bold">{{ __('Métodos de pago') }}</h1>
-        <x-w-button label="Nuevo método" icon="plus" primary wire:click="create" />
+        @can('methods.create')
+            <x-w-button label="Nuevo método" icon="plus" primary wire:click="create" />
+        @endcan
     </div>
 
     <livewire:tables.method.method-table />

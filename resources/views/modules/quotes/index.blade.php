@@ -6,7 +6,9 @@
                 <p class="mt-1 text-sm text-slate-600 dark:text-zinc-400">Administra cotizaciones vigentes y
                     conviértelas en ventas cuando el cliente confirme.</p>
             </div>
-            <x-w-button label="Nuevo presupuesto" icon="plus" primary :href="route('quotes.create')" wire:navigate />
+            @can('quotes.create')
+                <x-w-button label="Nuevo presupuesto" icon="plus" primary :href="route('quotes.create')" wire:navigate />
+            @endcan
         </div>
         <livewire:tables.quote.quote-table />
     </x-card>

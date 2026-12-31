@@ -1,5 +1,9 @@
 <div class="flex items-center gap-2">
-    <x-w-button label="Editar" icon="pencil" xs primary :href="route('customers.edit', $row)" wire:navigate />
-    <x-w-button label="Eliminar" icon="trash" xs negative wire:click="delete({{ $row->id }})"
-        wire:confirm="¿Seguro que deseas eliminar este documento de identidad?" />
+    @can('customers.update')
+        <x-w-button label="Editar" icon="pencil" primary :href="route('customers.edit', $row)" wire:navigate />
+    @endcan
+    @can('customers.delete')
+        <x-w-button label="Eliminar" icon="trash" negative wire:click="delete({{ $row->id }})"
+            wire:confirm="¿Seguro que deseas eliminar este cliente?" />
+    @endcan
 </div>

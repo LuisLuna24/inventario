@@ -21,6 +21,7 @@ class Index extends Component
     #[On('apply-inventory-adjustment')]
     public function apply(int|string $rowId, ApplyInventoryAdjustment $service): void
     {
+        abort_unless(auth()->user()?->can('inventory-adjustments.apply'), 403);
         $user = Auth::user();
 
         if (! $user instanceof User) {
@@ -49,6 +50,7 @@ class Index extends Component
     #[On('cancel-inventory-adjustment')]
     public function cancel(int|string $rowId, CancelInventoryAdjustment $service): void
     {
+        abort_unless(auth()->user()?->can('inventory-adjustments.cancel'), 403);
         $user = Auth::user();
 
         if (! $user instanceof User) {

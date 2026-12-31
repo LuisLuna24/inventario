@@ -17,6 +17,13 @@ class CashAccess
                 ->where(fn ($q) => $q->whereNull('assigned_until')->orWhere('assigned_until', '>', now()))->exists();
     }
 
+    /** Abrir turno exige caja asignada, salvo con `cash.sessions.override`; nunca en otro almacén. */
+    public function mayOpen(CashRegister $register, User $user): bool
+    {
+        return $user->can('cash.sessions.open') && (int) $register->warehouse_id === (int) $user->warehouse_id
+            && ($user->can('cash.sessions.override') || $this->assigned($register, $user));
+    }
+
     public function responsible(CashSession $session, User $user): bool
     {
         return (int) $session->responsible_user_id === (int) $user->id

@@ -1,5 +1,9 @@
 <div class="flex items-center gap-2">
-    <x-w-button label="Editar" icon="pencil" xs primary wire:click="edit({{ $row->id }})" />
-    <x-w-button label="Eliminar" icon="trash" xs negative wire:click="delete({{ $row->id }})"
-        wire:confirm="¿Seguro que deseas eliminar este método de pago?" />
+    @can('methods.update')
+        <x-w-button label="Editar" icon="pencil" primary wire:click="edit({{ $row->id }})" />
+    @endcan
+    @can('methods.delete')
+        <x-w-button label="Eliminar" icon="trash" negative wire:click="delete({{ $row->id }})"
+            wire:confirm="¿Seguro que deseas eliminar este método de pago?" />
+    @endcan
 </div>

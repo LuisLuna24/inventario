@@ -44,7 +44,10 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/** Todo usuario creado después recibe los permisos de los módulos, menos los de caja. */
+function grantModulePermissions(): void
 {
-    // ..
+    test()->seed(Database\Seeders\PermissionsSeeder::class);
+    $permissions = Spatie\Permission\Models\Permission::where('name', 'not like', 'cash.%')->get();
+    App\Models\User::created(fn (App\Models\User $user) => $user->givePermissionTo($permissions));
 }

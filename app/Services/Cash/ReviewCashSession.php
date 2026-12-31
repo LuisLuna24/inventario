@@ -13,7 +13,7 @@ class ReviewCashSession
 
     public function handle(int $id, User $reviewer, bool $approve, string $reason): CashSession
     {
-        if (! $reviewer->can('cash.differences.approve') || ! $reviewer->hasAnyRole(['Encargado', 'Administrador']) || trim($reason) === '') {
+        if (! $reviewer->can('cash.differences.approve') || trim($reason) === '') {
             throw new DomainException('Se requiere autorización y motivo.');
         }
 

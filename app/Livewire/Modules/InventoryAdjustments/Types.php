@@ -95,6 +95,6 @@ class Types extends Component
 
     private function authorizeAdmin(): void
     {
-        abort_unless(Auth::user()?->hasRole('Administrador'), 403);
+        abort_unless(Auth::user()?->can('inventory-adjustments.types.manage'), 403);
     }
 }

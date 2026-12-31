@@ -13,6 +13,8 @@ use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 
+beforeEach(fn () => grantModulePermissions());
+
 afterEach(function (): void {
     Carbon::setTestNow();
 });
@@ -24,6 +26,7 @@ test('guests are redirected to the login page', function () {
 
 test('authenticated users can visit the dashboard', function () {
     $user = User::factory()->create();
+    $user->givePermissionTo('cash.sessions.view');
     $this->actingAs($user);
 
     $response = $this->get(route('dashboard'));
@@ -91,6 +94,7 @@ test('the dashboard only links to the cash module', function () {
         'is_active' => true,
     ]);
 
+    $user->givePermissionTo('cash.sessions.view');
     $this->actingAs($user);
 
     Livewire::test(Dashboard::class)->assertSee(route('cash-registers.index'));

@@ -6,7 +6,9 @@
                 <p class="mt-1 text-sm text-slate-600 dark:text-zinc-400">Consulta ventas, pagos y movimientos de
                     inventario registrados en tu almacén.</p>
             </div>
-            <x-w-button label="Nueva venta" icon="plus" primary :href="route('sales.create')" wire:navigate />
+            @can('sales.create')
+                <x-w-button label="Nueva venta" icon="plus" primary :href="route('sales.create')" wire:navigate />
+            @endcan
         </div>
         <livewire:tables.sale.sale-table />
     </x-card>

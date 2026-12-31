@@ -21,6 +21,7 @@
     </div>
 
     <form
+        x-on:product-selected.window="selectProduct($event.detail.product)"
         x-data="posCart({
             mode: 'purchase',
             lines: @js($lines),
@@ -55,14 +56,7 @@
                         </div>
 
                         <div class="flex-1 sm:w-64">
-                            <x-w-input
-                                id="catalog-search"
-                                type="search"
-                                icon="magnifying-glass"
-                                clearable
-                                wire:model.live.debounce.300ms="productSearch"
-                                placeholder="Buscar por nombre, SKU o código..."
-                            />
+                            <livewire:components.product-search module="purchases" cards wire:model.live="productSearch" :warehouse-id="$warehouseId" :category-id="$categoryId" :supplier-id="$supplierId" wire:key="product-search" />
                         </div>
                     </div>
                 </div>
@@ -84,6 +78,7 @@
                 </div>
 
                 {{-- Grid de tarjetas de productos --}}
+                <div id="product-search-cards" data-search-results data-term="{{ trim($productSearch) }}">
                 @if ($catalogProducts->isNotEmpty())
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
                         @foreach ($catalogProducts as $product)
@@ -116,9 +111,10 @@
                             <button
                                 type="button"
                                 wire:key="catalog-product-{{ $product->id }}"
-                                x-on:click="selectProduct({{ Js::from($productPayload) }})"
+                                data-id="{{ $product->id }}"
+                                x-on:click="$wire.productSearch ? $dispatch('product-pick', {{ $product->id }}) : selectProduct({{ Js::from($productPayload) }})"
                                 x-bind:class="hasLine({{ $product->id }}) ? 'border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600/20 dark:border-emerald-500 dark:bg-emerald-950/30 dark:ring-emerald-500/20' : '{{ $baseCardClasses }}'"
-                                class="group flex min-h-[124px] cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                                class="group flex min-h-[124px] cursor-pointer flex-col justify-between rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 aria-[current]:outline-2 aria-[current]:outline-offset-2 aria-[current]:outline-emerald-600"
                             >
                                 <div class="w-full space-y-2">
                                     {{-- Fila superior: SKU + Badge de stock --}}
@@ -187,6 +183,8 @@
                             {{ $catalogProducts->links() }}
                         </div>
                     @endif
+                @elseif (trim($productSearch) !== '')
+                    @include('livewire.components.product-search-empty')
                 @else
                     <div class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 px-6 py-14 text-center dark:border-zinc-700">
                         <svg class="mb-3 h-10 w-10 text-slate-300 dark:text-zinc-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
@@ -196,15 +194,16 @@
                             No se encontraron productos
                         </p>
                         <p class="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                            Intenta con otro término de búsqueda o cambia la categoría.
+                            Cambia la categoría o usa el buscador.
                         </p>
-                        @if ($productSearch !== '' || $categoryId)
+                        @if ($categoryId)
                             <div class="mt-3">
-                                <x-w-button outline sm label="Limpiar filtros" wire:click="$set('productSearch', ''); $set('categoryId', null)" />
+                                <x-w-button outline sm label="Limpiar filtros" wire:click="$set('categoryId', null)" />
                             </div>
                         @endif
                     </div>
                 @endif
+                </div>
             </section>
 
             {{-- PANEL DERECHO: Recepción de Compra (Sticky / Fijo) --}}

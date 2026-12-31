@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\InventoryAdjustments;
 
+use App\Livewire\Concerns\FiltersCatalogBySearch;
 use App\Models\Category;
 use App\Models\InventoryAdjustment;
 use App\Models\InventoryAdjustmentType;
@@ -22,6 +23,7 @@ use Throwable;
 
 class Form extends Component
 {
+    use FiltersCatalogBySearch;
     use WithPagination;
 
     public int|string|null $warehouseId = null;
@@ -31,8 +33,6 @@ class Form extends Component
     public ?string $direction = 'count';
 
     public string $reason = '';
-
-    public string $productSearch = '';
 
     public int|string|null $categoryId = null;
 
@@ -54,11 +54,6 @@ class Form extends Component
                 }
             }
         }
-    }
-
-    public function updatedProductSearch(): void
-    {
-        $this->resetPage('productsPage');
     }
 
     public function updatedCategoryId(): void
@@ -135,36 +130,30 @@ class Form extends Component
 
     public function save(): void
     {
+        abort_unless(auth()->user()?->can('inventory-adjustments.create'), 403);
         $this->persist(false);
     }
 
     public function saveAndApply(): void
     {
+        abort_unless(auth()->user()?->can('inventory-adjustments.create'), 403);
+        abort_unless(auth()->user()?->can('inventory-adjustments.apply'), 403);
         $this->persist(true);
     }
 
     public function render(): View
     {
-        $search = trim($this->productSearch);
         $warehouseId = (int) $this->warehouseId;
         $user = Auth::user();
         $user?->loadMissing('warehouse:id,name');
 
-        $catalogProducts = Product::query()
+        $catalogProducts = $this->catalogPage(Product::query()
             ->select(['id', 'name', 'sku', 'barcode', 'min_stock', 'cost'])
             ->where('is_active', true)
             ->withSum(['stockBalances as physical_stock' => fn($query) => $query->where('warehouse_id', $warehouseId)], 'physical_quantity')
             ->withSum(['stockBalances as reserved_stock' => fn($query) => $query->where('warehouse_id', $warehouseId)], 'reserved_quantity')
-            ->when($search !== '', function ($query) use ($search): void {
-                $query->where(function ($subQuery) use ($search): void {
-                    $subQuery->where('name', 'like', "%{$search}%")
-                        ->orWhere('sku', 'like', "%{$search}%")
-                        ->orWhere('barcode', 'like', "%{$search}%");
-                });
-            })
             ->when($this->categoryId !== null && $this->categoryId !== '', fn($query) => $query->where('category_id', $this->categoryId))
-            ->orderBy('name')
-            ->paginate(16, ['*'], 'productsPage');
+            ->orderBy('name'), ['category_id' => $this->categoryId]);
 
         $activeTypes = InventoryAdjustmentType::query()
             ->where('is_active', true)

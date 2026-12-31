@@ -57,7 +57,7 @@ class CloseCashSession
                 throw new DomainException('No puedes cerrar este turno.');
             }
             if ($session->cashMovements()->where('approval_status', 'pending')->exists()) {
-                throw new DomainException('Hay movimientos pendientes de autorización.');
+                throw new DomainException('Hay movimientos pendientes de validación.');
             }
 
             $counted = self::total($counts);

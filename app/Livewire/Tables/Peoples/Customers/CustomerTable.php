@@ -3,6 +3,7 @@
 namespace App\Livewire\Tables\Peoples\Customers;
 
 use App\Models\Customer;
+use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\On;
 use PowerComponents\LivewirePowerGrid\Button;
@@ -10,6 +11,7 @@ use PowerComponents\LivewirePowerGrid\Column;
 use PowerComponents\LivewirePowerGrid\Facades\PowerGrid;
 use PowerComponents\LivewirePowerGrid\PowerGridComponent;
 use PowerComponents\LivewirePowerGrid\PowerGridFields;
+use Throwable;
 
 final class CustomerTable extends PowerGridComponent
 {
@@ -77,6 +79,41 @@ final class CustomerTable extends PowerGridComponent
     public function edit($rowId): void
     {
         $this->redirect(route('customers.edit', ['customer' => $rowId]));
+    }
+
+    public function delete(int|string $rowId): void
+    {
+        abort_unless(auth()->user()?->can('customers.delete'), 403);
+        $customer = Customer::findOrFail($rowId);
+
+        if ($customer->quotes()->exists() || $customer->layaways()->exists() || $customer->sales()->exists() || $customer->deliveryNotes()->exists()) {
+            Flux::toast(
+                heading: 'No se puede eliminar',
+                text: 'El cliente tiene cotizaciones, apartados, ventas o notas de entrega relacionados.',
+                variant: 'warning',
+            );
+
+            return;
+        }
+
+        try {
+            $customer->delete();
+        } catch (Throwable $e) {
+            report($e);
+            Flux::toast(
+                heading: 'No se puede eliminar',
+                text: 'El cliente está relacionado con otros registros.',
+                variant: 'warning',
+            );
+
+            return;
+        }
+
+        Flux::toast(
+            heading: 'Cliente eliminado',
+            text: 'El cliente se ha eliminado correctamente.',
+            variant: 'success',
+        );
     }
 
     public function actions(Customer $row): array

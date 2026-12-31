@@ -40,6 +40,7 @@ class Form extends Component
 
     public function submit(): void
     {
+        abort_unless(auth()->user()?->can($this->customerBeingEdited?->exists ? 'customers.update' : 'customers.create'), 403);
         $validated = $this->validate([
             'name' => 'required|string|max:150',
             'email' => 'nullable|email|max:100',

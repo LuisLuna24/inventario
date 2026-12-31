@@ -24,6 +24,7 @@ class Index extends Component
 
     public function create(): void
     {
+        abort_unless(auth()->user()?->can('warehouses.create'), 403);
         $this->resetForm();
         $this->modalForm = true;
     }
@@ -32,6 +33,7 @@ class Index extends Component
     #[On('edit')]
     public function edit(int|string $rowId): void
     {
+        abort_unless(auth()->user()?->can('warehouses.update'), 403);
         $this->resetForm();
         $this->warehouseBeingEdited = Warehouse::findOrFail($rowId);
         $this->modalForm = true;
@@ -43,6 +45,7 @@ class Index extends Component
 
     public function submit(): void
     {
+        abort_unless(auth()->user()?->can($this->warehouseBeingEdited ? 'warehouses.update' : 'warehouses.create'), 403);
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:100'],
             'location' => ['nullable', 'string', 'max:255'],
@@ -62,7 +65,7 @@ class Index extends Component
             });
 
             Flux::toast(
-                heading: 'Almacén '.($this->warehouseBeingEdited ? 'editado' : 'creado'),
+                heading: 'Almacén ' . ($this->warehouseBeingEdited ? 'editado' : 'creado'),
                 text: 'El almacén se ha guardado correctamente.',
                 variant: 'success',
             );
@@ -93,6 +96,7 @@ class Index extends Component
     #[On('delete')]
     public function delete(int|string $rowId): void
     {
+        abort_unless(auth()->user()?->can('warehouses.delete'), 403);
         $warehouse = Warehouse::findOrFail($rowId);
 
         if ($this->hasDependencies($warehouse->id)) {

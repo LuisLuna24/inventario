@@ -56,6 +56,19 @@ test('imports legacy products with initial stock and is safe to repeat', functio
         ->and(StockBalance::firstOrFail()->physical_quantity)->toBe('2.000');
 });
 
+test('unescapes MySQL strings from the dump', function () {
+    Category::create(['name' => 'Refacciones', 'porcent' => 0]);
+    Warehouse::create(['name' => 'Principal']);
+    User::factory()->create(['warehouse_id' => 1]);
+    $row = <<<'SQL'
+    (10, 1, 'Casco \"DOT\" d\'oro', 'Color: Azul\nMaterial: Plástico', 'SKU-A', NULL, 100, 20, 1, NULL, NULL, 0, 1, 0, NULL, NULL, NULL)
+    SQL;
+
+    expect(importFixture(legacySql([$row])))->toBe(0)
+        ->and(Product::findOrFail(10)->name)->toBe('Casco "DOT" d\'oro')
+        ->and(Product::findOrFail(10)->description)->toBe("Color: Azul\nMaterial: Plástico");
+});
+
 test('rejects invalid references and duplicate identifiers without partial writes', function () {
     Category::create(['name' => 'Refacciones', 'porcent' => 0]);
     Warehouse::create(['name' => 'Principal']);

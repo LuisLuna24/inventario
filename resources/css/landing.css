@@ -1,0 +1,134 @@
+@import '@fontsource-variable/bricolage-grotesque';
+@import 'tailwindcss' source(none);
+
+@source '../views/welcome.blade.php';
+@source '../views/partials/landing-photo.blade.php';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Bricolage Grotesque Variable', var(--font-sans);
+    --color-ink: #080b18;
+    --color-surface: #11152a;
+    --color-line: #4a5175;
+    --color-paper: #f4f1ea;
+    --color-muted: #adb1c7;
+    --color-accent: #ff5a0f;
+    --color-mark: #2b3150;
+}
+
+@layer base {
+    html { color-scheme: dark; }
+    html.light {
+        color-scheme: light;
+        --color-ink: #f7f5f0;
+        --color-surface: #ebe8e0;
+        --color-line: #8a8ea6;
+        --color-paper: #12152a;
+        --color-muted: #484d69;
+        /* Naranja más profundo para conservar el contraste sobre fondo claro. */
+        --color-accent: #c2410c;
+        --color-mark: #d6d2c6;
+    }
+    body { @apply bg-ink font-sans text-base leading-normal text-paper antialiased; }
+    h1, h2, h3, dt { font-family: var(--font-display); text-wrap: balance; }
+    ::selection { background: var(--color-accent); color: var(--color-ink); }
+    :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+    html:has(dialog[open]) { overflow: hidden; }
+}
+
+@layer components {
+    .shell { @apply w-full px-4 sm:px-8 lg:px-16 2xl:px-24; }
+    .section { @apply flex flex-col gap-8 py-16 lg:gap-12 lg:py-24; }
+    .section-title { font-size: clamp(2rem, 4vw, 4rem); @apply font-bold leading-none tracking-tight; }
+    .lead { @apply max-w-[56ch] text-lg text-muted; }
+    .wordmark { @apply font-display text-xl font-extrabold tracking-tight uppercase; }
+    .skip-link { @apply sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-ink focus:p-4; }
+    .nav-link { @apply inline-flex min-h-12 items-center px-4 text-muted hover:text-paper active:scale-95; }
+
+    .btn, .chip {
+        @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border px-6 py-2 text-center font-semibold;
+        transition: transform 0.15s ease-out;
+    }
+    .btn:hover, .chip:hover { transform: translateY(-2px); }
+    .btn:active, .chip:active { transform: scale(0.96); }
+    .btn[aria-disabled] { @apply cursor-not-allowed opacity-60; transform: none; }
+    .btn-primary { @apply border-accent bg-accent text-ink hover:border-paper hover:bg-paper; }
+    .btn-secondary { @apply border-line text-paper hover:border-paper hover:bg-surface; }
+    .btn-icon { @apply w-12 px-0; }
+    html:not(.light) .icon-moon, html.light .icon-sun { display: none; }
+    .chip { @apply border-line text-muted hover:text-paper; }
+    .chip[aria-pressed='true'] { @apply border-accent bg-accent text-ink; }
+
+    .photo { @apply block size-full object-cover select-none; }
+    .photo-pending {
+        @apply flex flex-col items-center justify-center gap-2 border-2 border-dashed border-line bg-surface p-4 text-center text-muted;
+    }
+    .photo-pending strong { @apply text-sm text-paper uppercase; }
+    .photo-pending small { @apply text-xs; }
+
+    /* Hero */
+    .hero { @apply lg:min-h-[calc(100svh-4.5rem)]; }
+    .hero-title { font-size: clamp(2.5rem, 5vw, 6rem); @apply font-extrabold leading-[0.96] tracking-[-0.03em]; }
+    .hero-photo { @apply relative h-[40svh] min-h-64 lg:h-auto; }
+    .hero-photo > .photo { @apply absolute inset-0; }
+
+    /* Carrusel de servicios: scroll nativo con ajuste por panel. */
+    .gallery { @apply flex flex-col gap-8 bg-surface py-16; }
+    .gallery-view { @apply snap-x snap-mandatory scroll-px-4 overflow-x-auto sm:scroll-px-8 lg:scroll-px-16 2xl:scroll-px-24; scrollbar-width: none; }
+    .gallery-track { @apply flex w-max gap-4 px-4 sm:px-8 lg:gap-8 lg:px-16 2xl:px-24; }
+    .panel { @apply flex w-[80vw] snap-start flex-col gap-4 lg:w-[56vw]; }
+    .panel > .photo { height: 48svh; @apply bg-ink; }
+    .panel h3 { @apply text-2xl font-bold lg:text-4xl; }
+    .panel p { @apply max-w-[56ch] text-muted; }
+
+    /* Obras */
+    .work { @apply flex w-full cursor-pointer flex-col gap-2 text-left; }
+    .work-media { @apply block aspect-4/5 overflow-hidden rounded-2xl; }
+    .work-media .photo { transition: transform 0.3s ease-out; }
+    .work:hover .photo { transform: scale(1.04); }
+    .work:active { transform: scale(0.98); }
+    .work-title { @apply font-display text-xl font-bold; }
+    .work:hover .work-title { @apply text-accent; }
+    .work-category { @apply text-sm text-muted; }
+
+    /* Carrusel */
+    .carousel { @apply overflow-x-clip; }
+    .carousel-view { @apply px-4 sm:px-8 lg:px-16 2xl:px-24; }
+    .carousel-track { @apply flex w-max cursor-grab gap-4 lg:gap-8; }
+    .carousel-track:active { @apply cursor-grabbing; }
+    .slide { @apply flex w-[78vw] flex-col gap-2 select-none sm:w-[48vw] lg:w-[32vw]; }
+    .slide > .photo { @apply mb-2 aspect-4/3 h-auto rounded-2xl; }
+    .slide h3 { @apply text-2xl font-bold; }
+    .slide p { @apply text-muted; }
+
+    /* Footer */
+    .footer { @apply relative overflow-clip border-t border-line bg-surface; }
+    .footer-mark {
+        font-size: 12vw;
+        @apply px-4 pt-8 text-center font-display leading-none font-extrabold whitespace-nowrap uppercase;
+        color: var(--color-mark);
+    }
+    .footer-body { @apply relative py-16; }
+    .footer dt { @apply text-lg font-bold; }
+    .footer dd { @apply text-muted; }
+
+    /* Detalle de obra */
+    #work-dialog { @apply m-auto max-h-[calc(100svh-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-auto rounded-2xl bg-surface p-0 text-paper; }
+    #work-dialog::backdrop { background: rgb(4 6 14 / 0.85); }
+    .dialog-box { @apply grid grid-cols-12; }
+    .dialog-box > * { @apply col-span-12 md:col-span-6; }
+    .dialog-media { @apply aspect-4/3 md:aspect-4/5; }
+    .dialog-title { @apply text-3xl font-bold; }
+
+    /* Intro */
+    #intro { @apply fixed inset-0 z-40 hidden flex-col items-center justify-center gap-8 bg-ink; }
+    /* Si el JS no carga, la intro se quita sola. */
+    .intro-on #intro { display: flex; animation: intro-failsafe 0s 4s forwards; }
+    .intro-name { @apply flex flex-col items-center font-display leading-none font-extrabold uppercase; font-size: clamp(3rem, 12vw, 8rem); }
+    .intro-name > span { @apply block overflow-hidden; }
+    .intro-word { @apply block; }
+}
+
+@keyframes intro-failsafe {
+    to { visibility: hidden; }
+}

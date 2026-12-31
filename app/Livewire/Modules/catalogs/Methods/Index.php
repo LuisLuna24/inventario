@@ -24,6 +24,7 @@ class Index extends Component
 
     public function create(): void
     {
+        abort_unless(auth()->user()?->can('methods.create'), 403);
         $this->resetForm();
         $this->modalForm = true;
     }
@@ -31,6 +32,7 @@ class Index extends Component
     #[On('edit-method')]
     public function edit(int|string $rowId): void
     {
+        abort_unless(auth()->user()?->can('methods.update'), 403);
         $this->resetForm();
         $this->methodBeingEdited = PaymentMethod::findOrFail($rowId);
         $this->name = $this->methodBeingEdited->name;
@@ -41,6 +43,7 @@ class Index extends Component
 
     public function submit(): void
     {
+        abort_unless(auth()->user()?->can($this->methodBeingEdited ? 'methods.update' : 'methods.create'), 403);
         $validated = $this->validate([
             'name' => ['required', 'string', 'max:100'],
             'code' => ['required', 'string', 'max:255'],
@@ -84,6 +87,7 @@ class Index extends Component
     #[On('delete-method')]
     public function delete(int|string $rowId): void
     {
+        abort_unless(auth()->user()?->can('methods.delete'), 403);
         $method = PaymentMethod::findOrFail($rowId);
 
         if ($method->salePayments()->exists() || $method->layawayPayments()->exists() || $method->exchangePayments()->exists()) {
@@ -98,7 +102,6 @@ class Index extends Component
 
         try {
             $method->delete();
-            $this->dispatch('pg:eventRefresh-categoryTable');
         } catch (Throwable) {
             Flux::toast(
                 heading: 'No se puede eliminar',

@@ -62,7 +62,7 @@ final class CashRegisterTable extends PowerGridComponent
             Column::make('Almacén', 'warehouse_id'),
             
             Column::make('Estatus', 'is_active_toggle')
-                ->toggleable(true, 'Activo', 'Inactivo'),
+                ->toggleable((bool) auth()->user()?->can('cash.registers.manage'), 'Activo', 'Inactivo'),
 
             Column::action('Action')
         ];

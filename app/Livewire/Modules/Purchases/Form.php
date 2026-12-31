@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\Purchases;
 
+use App\Livewire\Concerns\FiltersCatalogBySearch;
 use App\Models\CashMovement;
 use App\Models\CashSession;
 use App\Models\Category;
@@ -26,6 +27,7 @@ use Throwable;
 
 class Form extends Component
 {
+    use FiltersCatalogBySearch;
     use WithPagination;
 
     public ?Purchase $purchase = null;
@@ -54,8 +56,6 @@ class Form extends Component
     public string $paymentAmount = '';
 
     public string $paymentReference = '';
-
-    public string $productSearch = '';
 
     public int|string|null $categoryId = null;
 
@@ -169,11 +169,6 @@ class Form extends Component
         $this->resetPage('productsPage');
     }
 
-    public function updatedProductSearch(): void
-    {
-        $this->resetPage('productsPage');
-    }
-
     public function updatedCategoryId(): void
     {
         $this->resetPage('productsPage');
@@ -261,6 +256,7 @@ class Form extends Component
 
     public function submit(PurchaseTotals $calculator): void
     {
+        abort_unless(auth()->user()?->can($this->purchase?->exists ? 'purchases.update' : 'purchases.create'), 403);
         $validated = $this->validate([
             'supplierId' => ['required', 'integer', 'exists:suppliers,id'],
             'warehouseId' => ['required', 'integer', 'exists:warehouses,id'],
@@ -377,21 +373,12 @@ class Form extends Component
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        $search = trim($this->productSearch);
-        $catalogProducts = Product::query()
+        $catalogProducts = $this->catalogPage(Product::query()
             ->where('is_active', true)
             ->withSum('stockBalances as total_stock', 'physical_quantity')
-            ->when($search !== '', function ($query) use ($search): void {
-                $query->where(function ($subQuery) use ($search): void {
-                    $subQuery->where('name', 'like', "%{$search}%")
-                        ->orWhere('sku', 'like', "%{$search}%")
-                        ->orWhere('barcode', 'like', "%{$search}%");
-                });
-            })
             ->when($this->categoryId !== null && $this->categoryId !== '', fn ($query) => $query->where('category_id', $this->categoryId))
             ->when($this->supplierId !== null && $this->supplierId !== '', fn ($query) => $query->where('supplier_id', $this->supplierId))
-            ->orderBy('name')
-            ->paginate(16, ['*'], 'productsPage');
+            ->orderBy('name'), ['category_id' => $this->categoryId, 'supplier_id' => $this->supplierId]);
 
         return view('livewire.modules.purchases.form', compact(
             'cashSessions',

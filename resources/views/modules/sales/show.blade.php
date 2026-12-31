@@ -17,7 +17,7 @@
 
             <div class="flex flex-wrap gap-2">
                 <x-w-button label="Volver" icon="arrow-left" flat :href="route('sales.index')" wire:navigate />
-                @if ($sale->status === \App\Models\Sale::STATUS_COMPLETED)
+                @if ($sale->status === \App\Models\Sale::STATUS_COMPLETED && auth()->user()->can('sales.cancel'))
                     <form id="cancel-sale-form-{{ $sale->id }}" method="POST" action="{{ route('sales.cancel', $sale) }}">
                         @csrf
                         <x-w-button
@@ -32,7 +32,7 @@
             </div>
         </div>
 
-        @if ($sale->status === \App\Models\Sale::STATUS_COMPLETED)
+        @if ($sale->status === \App\Models\Sale::STATUS_COMPLETED && auth()->user()->can('sales.cancel'))
             <x-w-modal-card title="Cancelar venta" name="cancel-sale-{{ $sale->id }}" max-width="md">
                 <div class="space-y-3">
                     <p class="text-sm leading-6 text-zinc-700 dark:text-zinc-300">

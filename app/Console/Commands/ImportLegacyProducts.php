@@ -76,7 +76,8 @@ class ImportLegacyProducts extends Command
             $row = array_combine($columns, array_map(function ($value) {
                 $value = trim($value);
 
-                return $value === 'NULL' ? null : $value;
+                // str_getcsv conserva las barras de escape de MySQL.
+                return $value === 'NULL' ? null : strtr($value, ['\\\\' => '\\', '\\n' => "\n", '\\r' => "\r", '\\"' => '"', "\\'" => "'"]);
             }, $values));
             $rows[] = $row;
             if ($match[2] === ';') {

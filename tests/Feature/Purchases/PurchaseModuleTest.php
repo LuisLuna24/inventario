@@ -15,6 +15,8 @@ use App\Services\Purchases\PurchaseTotals;
 use App\Services\Purchases\ReceivePurchase;
 use Livewire\Livewire;
 
+beforeEach(fn () => grantModulePermissions());
+
 function purchaseProduct(array $attributes = []): Product
 {
     $category = Category::create(['name' => 'Compras '.fake()->unique()->word(), 'porcent' => 0]);

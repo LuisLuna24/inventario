@@ -19,8 +19,8 @@
     <p>Estado: {{ $cashSession->status }} · Revisión: {{ $cashSession->review_status ?? 'No requerida' }} · Motivo: {{ $cashSession->review_reason ?? '—' }}</p>
     <table><tbody>
         <tr><th>Fondo inicial</th><td>${{ number_format((float) $cashSession->opening_amount, 2) }}</td></tr>
-        <tr><th>Ingresos aprobados</th><td>${{ number_format((float) $cashSession->cashMovements->where('approval_status', 'approved')->where('direction', 'in')->sum('amount'), 2) }}</td></tr>
-        <tr><th>Salidas aprobadas</th><td>${{ number_format((float) $cashSession->cashMovements->where('approval_status', 'approved')->where('direction', 'out')->sum('amount'), 2) }}</td></tr>
+        <tr><th>Ingresos validados</th><td>${{ number_format((float) $cashSession->cashMovements->where('approval_status', 'approved')->where('direction', 'in')->sum('amount'), 2) }}</td></tr>
+        <tr><th>Salidas validadas</th><td>${{ number_format((float) $cashSession->cashMovements->where('approval_status', 'approved')->where('direction', 'out')->sum('amount'), 2) }}</td></tr>
         <tr><th>Esperado</th><td>${{ number_format((float) $cashSession->expected_cash, 2) }}</td></tr>
         <tr><th>Contado</th><td>${{ number_format((float) $cashSession->counted_cash, 2) }}</td></tr>
         <tr><th>Diferencia</th><td>${{ number_format((float) $cashSession->cash_difference, 2) }}</td></tr>

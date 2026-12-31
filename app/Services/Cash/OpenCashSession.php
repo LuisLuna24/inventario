@@ -22,7 +22,7 @@ class OpenCashSession
                 ->where('warehouse_id', $user->warehouse_id)->where('is_active', true)
                 ->lockForUpdate()->firstOrFail();
 
-            if (! $user->can('cash.sessions.open') || ! $this->access->assigned($register, $user)) {
+            if (! $this->access->mayOpen($register, $user)) {
                 throw new DomainException('No tienes esta caja asignada.');
             }
 

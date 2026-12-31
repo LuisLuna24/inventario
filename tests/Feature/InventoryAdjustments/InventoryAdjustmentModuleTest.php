@@ -13,6 +13,8 @@ use App\Models\Warehouse;
 use App\Services\Inventory\ApplyInventoryAdjustment;
 use Livewire\Livewire;
 
+beforeEach(fn () => grantModulePermissions());
+
 function adjustmentProduct(array $attributes = []): Product
 {
     $category = Category::create(['name' => 'Ajustes '.fake()->unique()->word(), 'porcent' => 0]);

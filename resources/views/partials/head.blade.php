@@ -11,6 +11,7 @@
 
 @fonts
 
-<wireui:scripts />
+{{-- URL relativa: con la absoluta, la vista compilada conserva el host de quien la compiló. --}}
+{!! WireUi::directives()->scripts(absolute: false) !!}
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 @fluxAppearance

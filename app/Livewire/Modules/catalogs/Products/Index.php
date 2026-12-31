@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\catalogs\Products;
 
 use App\Models\Product;
+use App\Models\Warehouse;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
@@ -12,9 +13,22 @@ use Throwable;
 
 class Index extends Component
 {
+    public bool $stockModal = false;
+
+    public ?int $stockProductId = null;
+
+    #[On('show-product-stock')]
+    public function showStock(int $rowId): void
+    {
+        abort_unless(auth()->user()?->can('products.view'), 403);
+        $this->stockProductId = Product::findOrFail($rowId)->id;
+        $this->stockModal = true;
+    }
+
     #[On('delete-product')]
     public function delete(int|string $rowId): void
     {
+        abort_unless(auth()->user()?->can('products.delete'), 403);
         $product = Product::findOrFail($rowId);
 
         if ($this->hasDependencies($product)) {
@@ -49,7 +63,18 @@ class Index extends Component
 
     public function render(): View
     {
-        return view('livewire.modules.catalogs.products.index');
+        $product = $this->stockProductId ? Product::find($this->stockProductId) : null;
+
+        return view('livewire.modules.catalogs.products.index', [
+            'stockProduct' => $product,
+            'warehouses' => $product
+                ? Warehouse::query()
+                    ->where('is_active', true)
+                    ->with(['stockBalances' => fn ($query) => $query->where('product_id', $product->id)])
+                    ->orderBy('name')
+                    ->get()
+                : collect(),
+        ]);
     }
 
     private function hasDependencies(Product $product): bool
