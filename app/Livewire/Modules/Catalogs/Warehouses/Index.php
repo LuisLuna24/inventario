@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Livewire\Modules\catalogs\Warehouses;
+namespace App\Livewire\Modules\Catalogs\Warehouses;
 
 use App\Models\Warehouse;
 use Flux\Flux;

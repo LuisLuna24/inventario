@@ -1,6 +1,6 @@
 <?php
 
-use App\Livewire\Modules\catalogs\Categories\Index as CategoryIndex;
+use App\Livewire\Modules\Catalogs\Categories\Index as CategoryIndex;
 use App\Livewire\Modules\Employers\Employees\Index as EmployeeIndex;
 use App\Livewire\Modules\Employers\Roles\Index as RoleIndex;
 use App\Livewire\Tables\Employers\EmployeeTable;

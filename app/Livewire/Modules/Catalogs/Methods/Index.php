@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Livewire\Modules\catalogs\Methods;
+namespace App\Livewire\Modules\Catalogs\Methods;
 
 use App\Models\PaymentMethod;
 use Flux\Flux;

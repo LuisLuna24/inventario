@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Livewire\Modules\catalogs\Products;
+namespace App\Livewire\Modules\Catalogs\Products;
 
 use App\Models\Category;
 use App\Models\Product;

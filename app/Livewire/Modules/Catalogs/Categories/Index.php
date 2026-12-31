@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Livewire\Modules\catalogs\Categories;
+namespace App\Livewire\Modules\Catalogs\Categories;
 
 use App\Models\Category;
 use Flux\Flux;

@@ -1,9 +1,9 @@
 <?php
 
-use App\Livewire\Modules\catalogs\Categories\Index as CategoryIndex;
-use App\Livewire\Modules\catalogs\Products\Form as ProductForm;
-use App\Livewire\Modules\catalogs\Products\Index as ProductIndex;
-use App\Livewire\Modules\catalogs\Warehouses\Index as WarehouseIndex;
+use App\Livewire\Modules\Catalogs\Categories\Index as CategoryIndex;
+use App\Livewire\Modules\Catalogs\Products\Form as ProductForm;
+use App\Livewire\Modules\Catalogs\Products\Index as ProductIndex;
+use App\Livewire\Modules\Catalogs\Warehouses\Index as WarehouseIndex;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\StockBalance;
