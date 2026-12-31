@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Category;
+use App\Models\PaymentMethod;
+use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -66,6 +69,7 @@ it('renders a WireUI cancellation modal for sales in the list', function () {
         ->assertSee('x-on:open-wireui-modal:cancel-sale-'.$sale->id.'.window', escape: false)
         ->assertSee('form="cancel-sale-form-'.$sale->id.'"', escape: false)
         ->assertSee(route('sales.cancel', $sale), escape: false)
+        ->assertSee(route('sales.pdf', $sale), escape: false)
         ->assertDontSee('return confirm', escape: false);
 
     expect($sale->refresh()->status)->toBe(Sale::STATUS_COMPLETED);
@@ -152,4 +156,27 @@ it('keeps a cancelled sale unchanged and flashes the domain error', function () 
 
     expect($sale->refresh()->status)->toBe(Sale::STATUS_CANCELLED);
     Exceptions::assertReported(DomainException::class);
+});
+
+it('serves the sale pdf only with permission and warehouse, using stored amounts', function () {
+    $warehouse = Warehouse::create(['name' => 'Almacén PDF']);
+    $user = User::factory()->create(['warehouse_id' => $warehouse->id]);
+    $category = Category::create(['name' => 'PDF', 'porcent' => 0]);
+    $product = Product::create(['category_id' => $category->id, 'name' => 'Nombre actual', 'price' => 999, 'cost' => 20, 'is_active' => true, 'apply_iva' => true]);
+    $sale = Sale::create(['warehouse_id' => $warehouse->id, 'created_by' => $user->id, 'voucher_type' => 'sale', 'serie' => 'VEN2026', 'correlative' => '300', 'date' => now(), 'subtotal' => 100, 'discount_total' => 0, 'tax_total' => 16, 'total' => 116, 'status' => Sale::STATUS_COMPLETED]);
+    $sale->items()->create(['product_id' => $product->id, 'product_name' => 'Nombre vendido', 'quantity' => 1, 'unit_price' => 116, 'unit_cost' => 77.77, 'discount_total' => 0, 'tax_total' => 16, 'line_total' => 116, 'cost_total' => 77.77]);
+    $method = PaymentMethod::create(['code' => 'PDF', 'name' => 'Transferencia PDF']);
+    $sale->payments()->create(['payment_method_id' => $method->id, 'payment_kind' => 'sale', 'amount' => 116, 'received_at' => now(), 'received_by' => $user->id, 'reference' => 'TRX-9']);
+
+    $this->actingAs($user)->get(route('sales.pdf', $sale))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+    expect(view('pdf.document', ['record' => $sale->fresh()])->render())
+        ->toContain('Nombre vendido', '$116.00', 'Público en general', 'Completada', 'Transferencia PDF', 'TRX-9')
+        ->not->toContain('999', '77.77', 'Nombre actual');
+
+    $other = User::factory()->create(['warehouse_id' => Warehouse::create(['name' => 'Otro'])->id]);
+    $this->actingAs($other)->get(route('sales.pdf', $sale))->assertNotFound();
+
+    $user->syncPermissions([]);
+    $this->actingAs($user->fresh())->get(route('sales.pdf', $sale))->assertForbidden();
 });

@@ -56,6 +56,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middlewareFor('create', 'can:purchases.create')
         ->middlewareFor('edit', 'can:purchases.update')
         ->middlewareFor('show', 'can:purchases.view');
+    Route::get('purchases/{purchase}/pdf', [PurchaseController::class, 'pdf'])->name('purchases.pdf')->middleware('can:purchases.view');
     Route::resource('inventory-adjustments', InventoryAdjustmentController::class)->only(['index', 'create', 'show'])
         ->middlewareFor('index', 'can:inventory-adjustments.view')
         ->middlewareFor('create', 'can:inventory-adjustments.create')
@@ -71,6 +72,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::view('roles', 'modules.employers.roles.index')->name('roles.index')->middleware('can:roles.view');
 
     // 6. QUOTES AND SALES
+    Route::get('quotes/{quote}/pdf', [QuoteController::class, 'pdf'])->name('quotes.pdf')->middleware('can:quotes.view');
+    Route::get('sales/{sale}/pdf', [SaleController::class, 'pdf'])->name('sales.pdf')->middleware('can:sales.view');
     Route::resource('quotes', QuoteController::class)->only(['index', 'create', 'edit', 'show'])
         ->middlewareFor('index', 'can:quotes.view')
         ->middlewareFor('create', 'can:quotes.create')

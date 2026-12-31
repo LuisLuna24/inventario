@@ -15,6 +15,10 @@ final class SaleTable extends PowerGridComponent
 {
     public string $tableName = 'saleTable';
 
+    public string $sortField = 'date_formatted';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

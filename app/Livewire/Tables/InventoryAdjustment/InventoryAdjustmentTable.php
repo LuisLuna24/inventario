@@ -15,6 +15,10 @@ final class InventoryAdjustmentTable extends PowerGridComponent
 {
     public string $tableName = 'inventoryAdjustmentTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

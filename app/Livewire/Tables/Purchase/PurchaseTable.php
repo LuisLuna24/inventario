@@ -16,6 +16,10 @@ final class PurchaseTable extends PowerGridComponent
 {
     public string $tableName = 'purchaseTable';
 
+    public string $sortField = 'date_formatted';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

@@ -17,6 +17,10 @@ final class SupplierTable extends PowerGridComponent
 {
     public string $tableName = 'supplierTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

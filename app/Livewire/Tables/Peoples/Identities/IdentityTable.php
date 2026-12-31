@@ -14,6 +14,10 @@ final class IdentityTable extends PowerGridComponent
 {
     public string $tableName = 'identityTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

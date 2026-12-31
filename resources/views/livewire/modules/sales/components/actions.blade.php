@@ -1,5 +1,7 @@
 <div class="flex flex-wrap items-center justify-end gap-2">
     <x-w-button label="Ver" icon="eye" flat white interaction:solid :href="route('sales.show', $row)" wire:navigate />
+    <x-w-button label="PDF" icon="document-arrow-down" outline secondary :href="route('sales.pdf', $row)"
+        target="_blank" />
     @if ($row->status === \App\Models\Sale::STATUS_COMPLETED && auth()->user()->can('sales.cancel'))
         <form id="cancel-sale-form-{{ $row->id }}" class="inline-flex" method="POST"
             action="{{ route('sales.cancel', $row) }}">

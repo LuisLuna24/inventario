@@ -17,6 +17,10 @@ final class CustomerTable extends PowerGridComponent
 {
     public string $tableName = 'customerTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

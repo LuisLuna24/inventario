@@ -17,6 +17,10 @@ final class MethodTable extends PowerGridComponent
 {
     public string $tableName = 'methodTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

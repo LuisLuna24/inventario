@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Quote;
 use App\Models\Sale;
 use App\Services\Sales\CancelSale;
+use Barryvdh\DomPDF\Facade\Pdf;
 use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redirect;
 use Throwable;
@@ -45,6 +47,15 @@ class SaleController extends Controller
         ]);
 
         return view('modules.sales.show', compact('sale'));
+    }
+
+    public function pdf(Sale $sale): Response
+    {
+        abort_unless((int) $sale->warehouse_id === (int) Auth::user()->warehouse_id, 404);
+
+        $sale->load(['quote', 'customer', 'warehouse', 'createdBy', 'items', 'payments.paymentMethod']);
+
+        return Pdf::loadView('pdf.document', ['record' => $sale])->stream("venta-{$sale->folio}.pdf");
     }
 
     public function cancel(Sale $sale, CancelSale $cancelSale): RedirectResponse

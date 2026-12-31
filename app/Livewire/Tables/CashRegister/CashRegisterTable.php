@@ -16,6 +16,10 @@ final class CashRegisterTable extends PowerGridComponent
 {
     public string $tableName = 'cashRegisterTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

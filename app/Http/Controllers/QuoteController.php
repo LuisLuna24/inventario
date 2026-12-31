@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Quote;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 
 class QuoteController extends Controller
@@ -32,6 +34,15 @@ class QuoteController extends Controller
         ]);
 
         return view('modules.quotes.show', compact('quote'));
+    }
+
+    public function pdf(Quote $quote): Response
+    {
+        abort_unless((int) $quote->warehouse_id === (int) Auth::user()->warehouse_id, 404);
+
+        $quote->load(['customer', 'warehouse', 'items.product']);
+
+        return Pdf::loadView('pdf.document', ['record' => $quote])->stream("presupuesto-{$quote->folio}.pdf");
     }
 
     public function edit(Quote $quote): View

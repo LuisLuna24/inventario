@@ -1,6 +1,8 @@
 <div class="flex flex-wrap items-center justify-end gap-2">
     <x-w-button label="Ver" icon="eye" flat white interaction:solid :href="route('purchases.show', $row)"
         wire:navigate />
+    <x-w-button label="PDF" icon="document-arrow-down" outline secondary :href="route('purchases.pdf', $row)"
+        target="_blank" />
     @if ($row->isDraft())
         @can('purchases.update')
             <x-w-button label="Editar" icon="pencil" primary :href="route('purchases.edit', $row)" wire:navigate />

@@ -14,6 +14,10 @@ final class CategoryTable extends PowerGridComponent
 {
     public string $tableName = 'categoryTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

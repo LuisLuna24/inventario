@@ -15,6 +15,10 @@ final class QuoteTable extends PowerGridComponent
 {
     public string $tableName = 'quoteTable';
 
+    public string $sortField = 'date_formatted';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

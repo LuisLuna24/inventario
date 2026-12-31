@@ -16,6 +16,10 @@ final class WarehouseTable extends PowerGridComponent
 {
     public string $tableName = 'warehouseTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

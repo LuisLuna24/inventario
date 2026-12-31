@@ -15,6 +15,10 @@ final class ProductTable extends PowerGridComponent
 {
     public string $tableName = 'productTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [
@@ -40,6 +44,7 @@ final class ProductTable extends PowerGridComponent
     public function fields(): PowerGridFields
     {
         return PowerGrid::fields()
+            ->add('id')
             ->add('sku')
             ->add('name')
             ->add('barcode')
@@ -51,6 +56,8 @@ final class ProductTable extends PowerGridComponent
     public function columns(): array
     {
         return [
+            // PowerGrid solo ordena por columnas declaradas.
+            Column::make('ID', 'id')->hidden(),
             Column::make('SKU', 'sku')->searchable(),
             Column::make('Nombre', 'name')->sortable()->searchable(),
             Column::make('Categoría', 'category_name'),

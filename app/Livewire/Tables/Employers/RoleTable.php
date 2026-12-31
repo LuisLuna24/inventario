@@ -14,6 +14,10 @@ final class RoleTable extends PowerGridComponent
 {
     public string $tableName = 'roleTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

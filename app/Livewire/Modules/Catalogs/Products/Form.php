@@ -76,11 +76,10 @@ class Form extends Component
             : number_format((float) $product->cost_package, 2, '.', '');
         $this->unitsPackage = (string) ($product->units_package ?? '');
         $this->minStock = (string) $product->min_stock;
-        $this->porcent = $product->porcent;
+        $this->porcent = $product->category?->porcent ?? $product->porcent;
         $this->isLayawayAllowed = $product->is_layaway_allowed;
         $this->isReturnable = $product->is_returnable;
         $this->isActive = $product->is_active;
-        $this->recalculateUnitCost();
     }
 
     public function updatedCategoryId(int|string|null $categoryId): void
@@ -125,9 +124,6 @@ class Form extends Component
     public function submit(): void
     {
         abort_unless(auth()->user()?->can($this->product?->exists ? 'products.update' : 'products.create'), 403);
-        // Actualiza el costo unitario desde el paquete, pero conserva el precio
-        // que el usuario pudo haber editado manualmente.
-        $this->recalculateUnitCost(false);
 
         $validated = $this->validate([
             'categoryId' => ['required', 'integer', 'exists:categories,id'],
@@ -204,31 +200,13 @@ class Form extends Component
         return view('livewire.modules.catalogs.products.form');
     }
 
-    private function recalculateUnitCost(bool $recalculatePrice = true): void
+    private function recalculateUnitCost(): void
     {
-        if (! is_numeric($this->costPackage) || ! is_numeric($this->unitsPackage)) {
-            if ($recalculatePrice) {
-                $this->recalculateCommercialValues();
-            }
-
-            return;
+        if (is_numeric($this->costPackage) && is_numeric($this->unitsPackage) && (float) $this->unitsPackage > 0) {
+            $this->cost = number_format((float) $this->costPackage / (float) $this->unitsPackage, 2, '.', '');
         }
 
-        $units = (float) $this->unitsPackage;
-
-        if ($units <= 0) {
-            if ($recalculatePrice) {
-                $this->recalculateCommercialValues();
-            }
-
-            return;
-        }
-
-        $this->cost = number_format((float) $this->costPackage / $units, 2, '.', '');
-
-        if ($recalculatePrice) {
-            $this->recalculateCommercialValues();
-        }
+        $this->recalculateCommercialValues();
     }
 
     private function recalculateCommercialValues(): void

@@ -1,6 +1,8 @@
 <?php
 
 use App\Livewire\Modules\Purchases\Form as PurchaseForm;
+use App\Models\CashRegister;
+use App\Models\CashSession;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Product;
@@ -285,4 +287,24 @@ test('selecting a product without a chosen supplier assigns its supplier automat
         ->call('selectProduct', $product->id)
         ->assertSet('supplierId', $supplier->id)
         ->assertSet('lines.0.unit_cost', '14.50');
+});
+
+test('the purchase pdf requires permission and prints stored amounts and units', function () {
+    [$purchase] = draftPurchase(['subtotal' => 240, 'tax_total' => 38.40, 'total' => 278.40]);
+    $product = purchaseProduct(['name' => 'Producto en caja', 'cost' => 999]);
+    $purchase->items()->create(['product_id' => $product->id, 'unit_type' => PurchaseItem::UNIT_PACKAGE, 'units_per_package' => 12, 'quantity' => 2, 'unit_cost' => 120, 'line_total' => 240, 'tax_rate' => 16, 'tax_amount' => 38.40]);
+    $user = User::factory()->create();
+    $register = CashRegister::create(['warehouse_id' => $purchase->warehouse_id, 'name' => 'Caja PDF', 'code' => 'PDF1']);
+    $session = CashSession::create(['cash_register_id' => $register->id, 'responsible_user_id' => $user->id, 'opened_by' => $user->id, 'status' => 'open', 'opening_amount' => 0, 'opened_at' => now(), 'business_date' => today()]);
+    $purchase->payments()->create(['cash_session_id' => $session->id, 'amount' => 50, 'paid_at' => now(), 'paid_by' => $user->id, 'reference' => 'REF-77']);
+
+    $this->actingAs($user)->get(route('purchases.pdf', $purchase))->assertOk()->assertHeader('content-type', 'application/pdf');
+    $this->actingAs($user)->get(route('purchases.index'))->assertSee(route('purchases.pdf', $purchase), escape: false);
+
+    expect(view('pdf.document', ['record' => $purchase->fresh()])->render())
+        ->toContain('Caja (12 pzas)', '$120.0000', '$278.40', 'Borrador', 'Caja PDF', 'REF-77', '$50.00')
+        ->not->toContain('999');
+
+    $user->syncPermissions([]);
+    $this->actingAs($user->fresh())->get(route('purchases.pdf', $purchase))->assertForbidden();
 });

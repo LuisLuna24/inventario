@@ -14,6 +14,10 @@ final class EmployeeTable extends PowerGridComponent
 {
     public string $tableName = 'employeeTable';
 
+    public string $sortField = 'id';
+
+    public string $sortDirection = 'desc';
+
     public function setUp(): array
     {
         return [

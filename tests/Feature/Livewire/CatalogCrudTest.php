@@ -137,6 +137,48 @@ test('product price calculations support products without iva', function () {
         ->assertSet('price', '100.00');
 });
 
+test('price is cost with iva divided by one minus margin', function () {
+    Livewire::test(ProductForm::class)
+        ->set('cost', '100')
+        ->set('porcent', 60)
+        ->assertSet('costIva', '116.00')
+        ->assertSet('price', '290.00');
+});
+
+test('editing keeps the stored price until a price input changes', function () {
+    $category = Category::create(['name' => 'Guardados', 'porcent' => 20]);
+    $supplier = Supplier::create(['name' => 'Proveedor']);
+    $product = Product::create([
+        'category_id' => $category->id,
+        'supplier_id' => $supplier->id,
+        'name' => 'Precio manual',
+        'price' => 49.40,
+        'cost' => 38,
+        'apply_iva' => true,
+        'cost_iva' => 44.08,
+        'cost_package' => 400,
+        'units_package' => 10,
+        'min_stock' => 1,
+        'porcent' => 0, // el margen vigente es el de la categoría (20)
+    ]);
+
+    Livewire::test(ProductForm::class, ['product' => $product->fresh()])
+        ->assertSet('price', '49.40')
+        ->assertSet('cost', '38.00')
+        ->set('name', 'Precio manual 2')
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    expect($product->refresh()->price)->toBe('49.40')
+        ->and($product->cost)->toBe('38.0000')
+        ->and($product->cost_iva)->toBe('44.0800');
+
+    Livewire::test(ProductForm::class, ['product' => $product])
+        ->set('costPackage', '500')
+        ->assertSet('cost', '50.00')
+        ->assertSet('price', '72.50');
+});
+
 test('product margin and package units are validated', function () {
     Livewire::test(ProductForm::class)
         ->set('costPackage', '100')
