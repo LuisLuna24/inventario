@@ -36,3 +36,65 @@ jobs:
 
       - name: Run CI Checks
         run: composer ci:check
+
+  deploy:
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy-production
+    env:
+      REMOTE: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}
+      APP_DIR: domains/twobrothers.lunaweb.com.mx
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Build
+        run: |
+          composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+          npm install
+          npm run build
+
+      - name: Setup SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519)
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host *\n  Port %s\n' "$SSH_PORT" > ~/.ssh/config
+
+      # shortcut: files are replaced in place with no maintenance mode; switch to release folders if a request mid-deploy matters.
+      - name: Upload
+        run: |
+          ssh "$REMOTE" "test -f $APP_DIR/.env" || { echo "No se pudo conectar por SSH o falta $APP_DIR/.env (ver docs/despliegue.md)"; exit 1; }
+          rsync -az --delete \
+            --exclude=/.env --exclude=/storage --exclude=/public_html --exclude=/public/storage \
+            --exclude=/.git --exclude=/.github --exclude=/node_modules --exclude=/tests --exclude=/docs \
+            ./ "$REMOTE:$APP_DIR/"
+          rsync -az public/ "$REMOTE:$APP_DIR/public_html/"
+
+      - name: Migrate and cache
+        run: |
+          ssh "$REMOTE" "set -e; cd $APP_DIR
+          mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
+          ln -sfn ../storage/app/public public_html/storage
+          /opt/alt/php84/usr/bin/php artisan migrate --force
+          /opt/alt/php84/usr/bin/php artisan optimize"
