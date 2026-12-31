@@ -1,6 +1,6 @@
 # Despliegue a twobrothers.lunaweb.com.mx
 
-Cada push a `main` corre las pruebas y, si pasan, el job `deploy` de `.github/workflows/tests.yml` sube el proyecto y ejecuta las migraciones sobre producción.
+Cada push a `main` corre las pruebas y, si pasan (estilo y tipos se revisan en el job `quality`, que no bloquea), el job `deploy` de `.github/workflows/tests.yml` sube el proyecto y ejecuta las migraciones sobre producción.
 
 ## Configuración (una sola vez, antes del primer push)
 
